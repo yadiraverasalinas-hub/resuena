@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { classify, demoDetection, demoSequence } from './detections.js'
+import { classify, demoDetection, demoSequence, transcribe } from './detections.js'
 import { openMicrophone } from './microphone.js'
 
-export function useListening(onDetection) {
+export function useListening({ onDetection, onTranscript, soundTypes }) {
   const session = useRef(null)
+  const handlers = useRef(null)
   const [status, setStatus] = useState('idle')
+  const [sessionMode, setSessionMode] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => () => session.current?.abort(), [])
+  useEffect(() => { handlers.current = { onDetection, onTranscript, soundTypes } }, [onDetection, onTranscript, soundTypes])
 
   function stop() {
     session.current?.abort()
     session.current = null
     setStatus('idle')
+    setSessionMode(null)
   }
 
   async function start(mode) {
@@ -20,6 +24,7 @@ export function useListening(onDetection) {
     const controller = new AbortController()
     const { signal } = controller
     session.current = controller
+    setSessionMode(mode)
     setError('')
 
     function fail(message) {
@@ -30,7 +35,7 @@ export function useListening(onDetection) {
 
     if (mode === 'demo') {
       let index = 0
-      const tick = () => onDetection(demoDetection(demoSequence[index++ % demoSequence.length]))
+      const tick = () => handlers.current.onDetection(demoDetection(demoSequence[index++ % demoSequence.length]))
       const first = setTimeout(tick, 1200)
       const timer = setInterval(tick, 5000)
       signal.addEventListener('abort', () => {
@@ -48,13 +53,21 @@ export function useListening(onDetection) {
         signal,
         onError: fail,
         async onSamples(encode) {
-          if (busy || signal.aborted) return
+          if (busy || signal.aborted) {
+            if (mode === 'transcription' && !signal.aborted) handlers.current.onTranscript(null)
+            return
+          }
           busy = true
           try {
             const audio = await encode()
             signal.throwIfAborted()
-            const detection = await classify(audio, signal)
-            if (!signal.aborted) onDetection(detection)
+            if (mode === 'transcription') {
+              const turns = await transcribe(audio, signal)
+              if (!signal.aborted) handlers.current.onTranscript(turns)
+            } else {
+              const detection = await classify(audio, signal, handlers.current.soundTypes)
+              if (!signal.aborted) handlers.current.onDetection(detection)
+            }
           } catch (error) {
             fail(error.message)
           } finally {
@@ -68,5 +81,5 @@ export function useListening(onDetection) {
     }
   }
 
-  return { status, error, clearError: () => setError(''), start, stop }
+  return { status, sessionMode, error, clearError: () => setError(''), start, stop }
 }

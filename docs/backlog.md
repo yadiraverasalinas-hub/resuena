@@ -3,10 +3,10 @@
 | Prioridad | Tarea | Responsable | Criterio de aceptación |
 | --- | --- | --- | --- |
 | P0 | Configurar una clave y modelo con audio | 2 y 3 | Primera respuesta real de `POST /api/classify` desde la captura. |
-| P0 | Medir alcance y latencia del clasificador | 2 | Probar muestras consentidas de alarma, timbre, bocina y voz, además de silencio y ruido. Registrar aciertos, confusiones y demoras observadas. |
+| P0 | Medir alcance y latencia del clasificador | 2 | Probar muestras consentidas de alarma, timbre, bocina, voz, golpes y sonido ambiental, además de silencio. Registrar aciertos, confusiones y demoras observadas. |
 | P0 | Ensayar el flujo de usuario | 1 y 3 | Teclado, pantalla estrecha, etiquetas de prioridad, historial tras recargar, rechazo de permiso, detención y pérdida de conexión. |
 | P0 | Verificar el equipo de presentación | 3 | Instalación limpia, compilación, permisos de micrófono y ensayo de modo real y modo prueba. Confirmar vibración en un dispositivo compatible si está disponible. |
-| P1 | Reducir alertas consecutivas duplicadas | 2 y 3 | Si las pruebas lo requieren, suprimir repeticiones del mismo tipo en una ventana corta sin ocultar cambios de categoría. |
+| P1 | Evaluar la transcripción | 2 y 3 | Probar conversaciones consentidas, comprobar cómo aparecen los cambios de voz y medir el impacto de los fragmentos omitidos. |
 | P1 | Refinar accesibilidad visual | 1 | Verificar lector de pantalla, zoom al 200 % y movimiento reducido. Ajustar según el resultado. |
 
 ## Plan de nueve horas

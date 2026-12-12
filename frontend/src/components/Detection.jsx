@@ -1,9 +1,12 @@
-import { BellRing, CarFront, MessageCircle, Siren } from 'lucide-react'
+import { BellRing, CarFront, CircleAlert, MessageCircle, Siren, Wind } from 'lucide-react'
+import contexts from '../../../shared/sound-contexts.json'
 
-export const soundIcons = { emergency_alarm: Siren, doorbell: BellRing, vehicle_horn: CarFront, voice: MessageCircle }
-const priorityLabels = { high: 'alta', medium: 'media', low: 'baja' }
+export const soundIcons = { emergency_alarm: Siren, doorbell: BellRing, vehicle_horn: CarFront, voice: MessageCircle, strong_impact: CircleAlert, ambient: Wind }
+const priorityLabels = { critical: 'Crítica', high: 'Alta', normal: 'Normal', info: 'Informativa' }
+const confidenceLabels = { high: 'alta', medium: 'media', low: 'baja' }
 const clock = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 const dateTime = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short', hour12: false })
+const seconds = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 1 })
 
 export function Detection({ detection, featured = false }) {
   const Icon = soundIcons[detection.type]
@@ -16,9 +19,14 @@ export function Detection({ detection, featured = false }) {
         <span>
           <time dateTime={detection.detectedAt} title={dateTime.format(date)}>{featured ? clock.format(date) : dateTime.format(date)}</time>
           {detection.source === 'demo' && ' · Simulada'}
+          {detection.durationMs && ` · ≈ ${seconds.format(detection.durationMs / 1000)} s`}
         </span>
+        {detection.context && <p className="detection-context">
+          {contexts[detection.context].label}
+          <span>Confianza del modelo: {confidenceLabels[detection.confidence]}</span>
+        </p>}
       </div>
-      <span className="priority">Prioridad {priorityLabels[detection.priority]}</span>
+      <span className="priority">{priorityLabels[detection.priority]}<span className="sr-only"> (prioridad)</span></span>
     </div>
   )
 }

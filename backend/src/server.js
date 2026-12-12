@@ -1,7 +1,8 @@
 import express from 'express'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { classifyAudio } from './gemini.js'
+import { classifyAudio, transcribeAudio } from './gemini.js'
+import catalog from '../../shared/sound-types.json' with { type: 'json' }
 
 const app = express()
 const port = Number(process.env.PORT || 3001)
@@ -20,7 +21,7 @@ function sendError(res, status, code, message) {
   return res.status(status).json({ error: { code, message } })
 }
 
-function validAudio(audioBase64) {
+function readAudioDuration(audioBase64) {
   if (typeof audioBase64 !== 'string' || audioBase64.length > maxBase64Length ||
       audioBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)) return false
   const wav = Buffer.from(audioBase64, 'base64')
@@ -34,35 +35,49 @@ function validAudio(audioBase64) {
     sampleRate >= 8000 && sampleRate <= 192000 &&
     wav.readUInt32LE(28) === sampleRate * 2 && wav.readUInt16LE(32) === 2 &&
     wav.readUInt16LE(34) === 16 && dataSize % 2 === 0 &&
-    wav.readUInt32LE(40) === dataSize && dataSize <= sampleRate * 2 * 4
+    wav.readUInt32LE(40) === dataSize && dataSize <= sampleRate * 2 * 4 &&
+    Math.max(1, Math.round(dataSize / (sampleRate * 2) * 1000))
 }
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', geminiConfigured: Boolean(key) }))
 
-app.post('/api/classify', express.json({ limit: '2200kb' }), async (req, res) => {
-  if (!req.is('application/json')) return sendError(res, 415, 'INVALID_CONTENT_TYPE', 'Usa application/json.')
-  const { mimeType, audioBase64 } = req.body ?? {}
-  if (mimeType !== 'audio/wav' || !validAudio(audioBase64)) {
-    return sendError(res, 400, 'INVALID_AUDIO', 'Envía un WAV PCM mono de 16 bits de hasta 4 segundos en Base64.')
-  }
-  if (!key) return sendError(res, 503, 'GEMINI_NOT_CONFIGURED', 'Configura Gemini en el servidor o utiliza el modo prueba.')
+const audioJson = express.json({ limit: '2200kb' })
 
-  const controller = new AbortController()
-  const cancel = () => controller.abort()
-  res.once('close', cancel)
-  try {
-    const detection = await classifyAudio(audioBase64, { key, model, signal: controller.signal })
-    res.json({ detection })
-  } catch (error) {
-    if (controller.signal.aborted) return
-    if (error.name === 'TimeoutError') {
-      return sendError(res, 504, 'CLASSIFICATION_TIMEOUT', 'La clasificación tardó demasiado. Intenta de nuevo.')
+function audioEndpoint(analyze, classify) {
+  return async (req, res) => {
+    if (!req.is('application/json')) return sendError(res, 415, 'INVALID_CONTENT_TYPE', 'Usa application/json.')
+    const { mimeType, audioBase64, soundTypes = Object.keys(catalog) } = req.body ?? {}
+    const durationMs = readAudioDuration(audioBase64)
+    if (mimeType !== 'audio/wav' || !durationMs) {
+      return sendError(res, 400, 'INVALID_AUDIO', 'Envía un WAV PCM mono de 16 bits de hasta 4 segundos en Base64.')
     }
-    return sendError(res, 502, 'CLASSIFICATION_FAILED', 'Gemini no pudo clasificar el audio. Revisa la configuración y la cuota.')
-  } finally {
-    res.off('close', cancel)
+    if (classify && (!Array.isArray(soundTypes) || !soundTypes.length ||
+        soundTypes.length > Object.keys(catalog).length || new Set(soundTypes).size !== soundTypes.length ||
+        !soundTypes.every(type => typeof type === 'string' && Object.hasOwn(catalog, type)))) {
+      return sendError(res, 400, 'INVALID_SOUND_TYPES', 'Selecciona categorías de sonido válidas.')
+    }
+    if (!key) return sendError(res, 503, 'GEMINI_NOT_CONFIGURED', 'Configura Gemini en el servidor o utiliza el modo prueba.')
+
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    res.once('close', cancel)
+    try {
+      const result = await analyze(audioBase64, { key, model, signal: controller.signal }, durationMs, soundTypes)
+      res.json(result)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (error.name === 'TimeoutError') {
+        return sendError(res, 504, 'CLASSIFICATION_TIMEOUT', 'El análisis de audio tardó demasiado. Intenta de nuevo.')
+      }
+      return sendError(res, 502, 'CLASSIFICATION_FAILED', 'Gemini no pudo analizar el audio. Revisa la configuración y la cuota.')
+    } finally {
+      res.off('close', cancel)
+    }
   }
-})
+}
+
+app.post('/api/classify', audioJson, audioEndpoint(async (...args) => ({ detection: await classifyAudio(...args) }), true))
+app.post('/api/transcribe', audioJson, audioEndpoint(transcribeAudio, false))
 
 app.use('/api', (_req, res) => sendError(res, 404, 'NOT_FOUND', 'Ruta de API desconocida.'))
 if (existsSync(dist)) app.use(express.static(dist))

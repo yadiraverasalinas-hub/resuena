@@ -1,13 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Resuena · contrato v1",
+  "title": "Resuena · contrato v2",
   "$defs": {
-    "SoundType": { "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice"] },
+    "SoundType": { "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice", "strong_impact", "ambient"] },
+    "Context": { "enum": ["repeating_alarm", "door_activity", "person_calling", null] },
+    "Confidence": { "enum": ["low", "medium", "high", null] },
     "ModelClassification": {
       "type": "object",
-      "required": ["type"],
+      "required": ["type", "context", "confidence", "durationMs"],
       "properties": {
-        "type": { "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice", "none"] }
+        "type": { "type": "string", "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice", "strong_impact", "ambient", "none"] },
+        "context": { "type": "string", "enum": ["repeating_alarm", "door_activity", "person_calling", "none"] },
+        "confidence": { "type": "string", "enum": ["low", "medium", "high", "unknown"] },
+        "durationMs": { "type": "integer", "minimum": 0, "maximum": 4000 }
+      }
+    },
+    "TranscriptionResponse": {
+      "type": "object",
+      "required": ["turns"],
+      "properties": {
+        "turns": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["speaker", "text"],
+            "properties": {
+              "speaker": { "type": "integer", "minimum": 0, "maximum": 8 },
+              "text": { "type": "string", "minLength": 1, "maxLength": 600 }
+            }
+          }
+        }
       }
     },
     "ClassifyRequest": {
@@ -15,6 +38,14 @@
       "required": ["mimeType", "audioBase64"],
       "properties": {
         "mimeType": { "const": "audio/wav" },
+        "soundTypes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/SoundType" },
+          "description": "Filtro opcional para /api/classify. Se consideran todas las categorías si se omite."
+        },
         "audioBase64": {
           "type": "string",
           "minLength": 64,
@@ -28,12 +59,15 @@
     },
     "Detection": {
       "type": "object",
-      "required": ["id", "type", "label", "priority", "detectedAt", "source"],
+      "required": ["id", "type", "label", "priority", "detectedAt", "source", "durationMs", "context", "confidence"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
         "type": { "$ref": "#/$defs/SoundType" },
         "label": { "type": "string" },
-        "priority": { "enum": ["high", "medium", "low"] },
+        "priority": { "enum": ["critical", "high", "normal", "info"] },
+        "durationMs": { "type": ["integer", "null"], "minimum": 1, "maximum": 4000 },
+        "context": { "$ref": "#/$defs/Context" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
         "detectedAt": { "type": "string", "format": "date-time" },
         "source": { "enum": ["gemini", "demo"] }
       },
@@ -62,7 +96,7 @@
           "type": "object",
           "required": ["code", "message"],
           "properties": {
-            "code": { "enum": ["INVALID_JSON", "INVALID_AUDIO", "INVALID_CONTENT_TYPE", "PAYLOAD_TOO_LARGE", "CLASSIFICATION_FAILED", "GEMINI_NOT_CONFIGURED", "CLASSIFICATION_TIMEOUT", "NOT_FOUND", "SERVER_ERROR"] },
+            "code": { "enum": ["INVALID_JSON", "INVALID_AUDIO", "INVALID_CONTENT_TYPE", "INVALID_SOUND_TYPES", "PAYLOAD_TOO_LARGE", "CLASSIFICATION_FAILED", "GEMINI_NOT_CONFIGURED", "CLASSIFICATION_TIMEOUT", "NOT_FOUND", "SERVER_ERROR"] },
             "message": { "type": "string" }
           }
         }

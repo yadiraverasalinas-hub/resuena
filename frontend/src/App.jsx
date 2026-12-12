@@ -1,59 +1,152 @@
-import { AudioLines, Bell, ChevronDown, History, Info, Mic, MicOff, Play, Square } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AudioLines, Bell, Info, Mic, MicOff, Play, Square } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import catalog from '../../shared/sound-types.json'
-import { Detection, soundIcons } from './components/Detection.jsx'
-import { isDetection } from './audio/detections.js'
+import { AttentionDialog } from './components/AttentionDialog.jsx'
+import { Detection } from './components/Detection.jsx'
+import { History } from './components/History.jsx'
+import { Preferences } from './components/Preferences.jsx'
+import { restoreDetection } from './audio/detections.js'
 import { useListening } from './audio/useListening.js'
 
 // Conserva las alertas guardadas antes del cambio de nombre.
 const storageKey = 'ecosena-history-v1'
-const maxHistory = 30
+const maxHistory = 100
+const preferenceKey = 'resuena-preferences-v1'
+const defaults = { categories: Object.keys(catalog), attention: false, persistent: false, fullscreen: false, visual: true, vibrate: true }
+const pages = { inicio: 'Inicio', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración' }
+const priorityOrder = { critical: 0, high: 1, normal: 2, info: 3 }
 
 const sourceOptions = [
   { value: 'demo', label: 'Modo prueba' },
   { value: 'microphone', label: 'Micrófono' },
 ]
 
-function readHistory() {
+function readStored(key) {
   try {
-    const stored = JSON.parse(localStorage.getItem(storageKey))
-    return Array.isArray(stored) ? stored.filter(isDetection).slice(0, maxHistory) : []
+    return JSON.parse(localStorage.getItem(key))
   } catch {
-    return []
+    return null
   }
+}
+
+function readHistory() {
+  const stored = readStored(storageKey)
+  return Array.isArray(stored) ? stored.map(restoreDetection).filter(Boolean).slice(0, maxHistory) : []
+}
+
+function readPreferences() {
+  const stored = readStored(preferenceKey)
+  const preferences = { ...defaults }
+  if (Array.isArray(stored?.categories)) preferences.categories = stored.categories.filter(type => Object.hasOwn(catalog, type))
+  for (const key of Object.keys(defaults)) {
+    if (typeof defaults[key] === 'boolean' && typeof stored?.[key] === 'boolean') preferences[key] = stored[key]
+  }
+  return preferences
+}
+
+function recordDetection(history, detection, pending) {
+  const alreadyPending = history.some(item => item.pending === true &&
+    item.type === detection.type && item.source === detection.source)
+  const next = [{ ...detection, pending: pending && !alreadyPending }, ...history]
+  if (next.length > maxHistory) next.splice(next.findLastIndex(item => item.pending !== true), 1)
+  return next
+}
+
+function useSave(key, value) {
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      // La aplicación conserva los datos en memoria si el almacenamiento está deshabilitado.
+    }
+  }, [key, value])
+}
+
+function currentPage() {
+  const hash = window.location.hash.slice(1)
+  return Object.hasOwn(pages, hash) ? hash : 'inicio'
 }
 
 export default function App() {
   const [mode, setMode] = useState('demo')
+  const [page, setPage] = useState(currentPage)
   const [history, setHistory] = useState(readHistory)
+  const [preferences, setPreferences] = useState(readPreferences)
   const [latest, setLatest] = useState(null)
-  const { status, error, clearError, start, stop } = useListening(detection => {
-    setLatest(detection)
-    if (!detection) return
-    setHistory(previous => [detection, ...previous].slice(0, maxHistory))
-    if (detection.source === 'gemini' && detection.priority === 'high') navigator.vibrate?.([150, 80, 150])
+  const [minimized, setMinimized] = useState(null)
+  const [transcript, setTranscript] = useState([])
+  const [transcriptGap, setTranscriptGap] = useState(false)
+  const lastDetection = useRef(null)
+  const heading = useRef(null)
+  useSave(storageKey, history)
+  useSave(preferenceKey, preferences)
+  useEffect(() => {
+    function navigate() {
+      setPage(currentPage())
+      heading.current?.focus()
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  const { status, sessionMode, error, clearError, start, stop } = useListening({
+    soundTypes: preferences.categories,
+    onDetection(detection) {
+      if (!detection || !preferences.categories.includes(detection.type)) {
+        lastDetection.current = null
+        setLatest(null)
+        return
+      }
+      const previous = lastDetection.current
+      if (previous?.type === detection.type && Date.parse(detection.detectedAt) - Date.parse(previous.detectedAt) < 8000) {
+        setLatest(previous)
+        return
+      }
+      lastDetection.current = detection
+      setLatest(detection)
+      const pending = detection.priority !== 'info' && (preferences.attention || preferences.persistent || preferences.fullscreen)
+      setHistory(current => recordDetection(current, detection, pending))
+      if (preferences.vibrate && detection.source === 'gemini' &&
+          ['critical', 'high'].includes(detection.priority)) navigator.vibrate?.([150, 80, 150])
+    },
+    onTranscript(turns) {
+      if (!turns) {
+        setTranscriptGap(true)
+      } else if (turns.length) {
+        const segment = { id: crypto.randomUUID(), turns }
+        setTranscript(current => [...current.slice(-99), segment])
+      }
+    },
   })
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(history))
-    } catch {
-      // El historial sigue disponible en memoria si el almacenamiento está deshabilitado.
-    }
-  }, [history])
-
   const running = status !== 'idle'
-  const active = status === 'active'
+  const transcribing = sessionMode === 'transcription'
+  const active = status === 'active' && !transcribing
   const demo = mode === 'demo'
-  const requesting = status === 'requesting'
+  const requesting = status === 'requesting' && !transcribing
   const micOn = active && !demo
   const MicIcon = micOn || requesting ? Mic : MicOff
   const ActionIcon = running ? Square : Play
-  const statusLabel = requesting ? 'Solicitando permiso' : micOn ? 'Micrófono activo' : 'Micrófono apagado'
+  const statusLabel = transcribing ? 'Micrófono reservado para transcripción'
+    : requesting ? 'Solicitando permiso' : micOn ? 'Micrófono activo' : 'Micrófono apagado'
   const listenHeading = requesting ? 'Esperando permiso' : active ? (demo ? 'Simulación en curso' : 'Escuchando el entorno') : 'Escucha detenida'
   const listenDescription = demo
     ? 'Recibe alertas de ejemplo con el micrófono apagado.'
     : 'Durante la escucha, se envían fragmentos de audio a Gemini para identificar sonidos.'
+  const pendingAlerts = history.filter(item => item.pending === true).reverse()
+    .sort((first, second) => priorityOrder[first.priority] - priorityOrder[second.priority])
+  const pendingAlert = pendingAlerts[0]
+  const pageTitle = page === 'inicio' ? 'Escucha del entorno' : pages[page]
+
+  function setPreference(key, value) {
+    setPreferences(current => ({ ...current, [key]: value }))
+    if (key === 'categories' && !value.length && running && !transcribing) toggleListening()
+  }
+
+  function acknowledge(id) {
+    setHistory(current => current.map(item => item.id === id ? { ...item, pending: false } : item))
+    setLatest(current => current?.id === id ? null : current)
+  }
 
   function changeSource(event) {
     setMode(event.target.value)
@@ -63,8 +156,19 @@ export default function App() {
 
   function toggleListening() {
     setLatest(null)
+    lastDetection.current = null
     if (running) stop()
     else void start(mode)
+  }
+
+  function toggleTranscription() {
+    if (transcribing) {
+      stop()
+      return
+    }
+    setTranscript([])
+    setTranscriptGap(false)
+    void start('transcription')
   }
 
   return (
@@ -75,18 +179,43 @@ export default function App() {
             <span className="brand-icon"><AudioLines size={21} aria-hidden="true" /></span>
             <span>Resuena</span>
           </a>
-          <a className="history-link" href="#historial"><History size={17} aria-hidden="true" /> Historial</a>
+          <nav className="site-nav" aria-label="Navegación principal">
+            {Object.entries(pages).map(([id, label]) => (
+              <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{label}</a>
+            ))}
+          </nav>
         </div>
       </header>
 
-      <main className="shell layout" id="inicio">
+      <main className="shell layout">
         <div className="intro">
-          <h1>Escucha del entorno</h1>
-          <p>Que cada sonido importante llegue a ti.</p>
+          <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
+          {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
         </div>
 
-        <div className="dashboard">
-          <div className="primary">
+        {running && (transcribing ? page !== 'transcripcion' : page !== 'inicio') && (
+          <div className="session-strip" role="status">
+            <span>{transcribing ? 'Sesión de transcripción en curso' : demo ? 'Simulación en curso' : 'Sesión de escucha en curso'}</span>
+            <button className="secondary-button" onClick={stop}>Detener sesión</button>
+          </div>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        {pendingAlert && (
+          <section className="pending-section" aria-labelledby="pending-title">
+            <h2 id="pending-title">Por revisar ({pendingAlerts.length})</h2>
+            <div role="status"><Detection detection={pendingAlert} featured /></div>
+            <div className="attention-actions">
+              <button className="main-button" onClick={() => acknowledge(pendingAlert.id)}>Entendido</button>
+              {preferences.fullscreen && minimized === pendingAlert.id && (
+                <button className="secondary-button" onClick={() => setMinimized(null)}>Ver a pantalla completa</button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {page === 'inicio' && (
+          <div className="dashboard">
+            <div className="primary">
             <section className={`monitor${active ? ' is-listening' : ''}`} aria-labelledby="monitor-heading">
               <div className="monitor-state">
                 <span className="mic-icon"><MicIcon size={25} strokeWidth={1.7} aria-hidden="true" /></span>
@@ -110,16 +239,15 @@ export default function App() {
                     ))}
                   </div>
                 </fieldset>
-                <button type="button" className={`main-button${running ? ' stop-button' : ''}`} onClick={toggleListening}>
+                <button type="button" className={`main-button${running ? ' stop-button' : ''}`}
+                  disabled={transcribing || (!running && preferences.categories.length === 0)} onClick={toggleListening}>
                   <ActionIcon size={17} aria-hidden="true" />
                   {requesting ? 'Cancelar solicitud' : running ? 'Detener escucha' : 'Activar escucha'}
                 </button>
               </div>
             </section>
-
-            {error && <p className="error" role="alert">{error}</p>}
-
-            <section className="alert-panel" aria-labelledby="alert-heading">
+            {!preferences.categories.length && <p className="settings-description">Selecciona sonidos en <a href="#configuracion">Configuración</a> para escuchar.</p>}
+            {preferences.visual && !(pendingAlert && latest?.id === pendingAlert.id) && <section className="alert-panel" aria-labelledby="alert-heading">
               <h2 id="alert-heading">Alerta actual</h2>
               <div className="current-alert" role="status" aria-atomic="true">
                 {active && latest ? <Detection detection={latest} featured /> : (
@@ -132,35 +260,46 @@ export default function App() {
                   </div>
                 )}
               </div>
-            </section>
-
-            <details className="sound-guide">
-              <summary>¿Qué sonidos reconoce? <ChevronDown size={17} aria-hidden="true" /></summary>
-              <ul>
-                {Object.entries(catalog).map(([type, sound]) => {
-                  const Icon = soundIcons[type]
-                  return <li key={type}><Icon size={17} aria-hidden="true" />{sound.label}</li>
-                })}
-              </ul>
-            </details>
+            </section>}
+            </div>
+            <aside className="history-panel" aria-labelledby="attention-heading">
+              <h2 id="attention-heading">Modo atención</h2>
+              <p className="history-note">Las alertas críticas, altas y normales quedan pendientes hasta que las revises. La escucha continúa al cambiar de pantalla.</p>
+              <label className="setting-row attention-toggle">
+                <span>Activar modo atención</span>
+                <input type="checkbox" checked={preferences.attention} onChange={event => setPreference('attention', event.target.checked)} />
+              </label>
+            </aside>
           </div>
-
-          <section className="history-panel" id="historial" aria-labelledby="history-heading" tabIndex={-1}>
-            <h2 id="history-heading">Historial</h2>
-            <p className="history-note">Las alertas se guardan en este navegador.</p>
-            {history.length ? (
-              <ol className="history-list" aria-label="Detecciones de la más reciente a la más antigua">
-                {history.map(detection => <li key={detection.id}><Detection detection={detection} /></li>)}
-              </ol>
-            ) : (
-              <div className="history-empty">
-                <History size={20} strokeWidth={1.7} aria-hidden="true" />
-                <strong>Aún no hay alertas</strong>
-              </div>
-            )}
+        )}
+        {page === 'historial' && <History history={history} />}
+        {page === 'configuracion' && <Preferences preferences={preferences} onChange={setPreference} />}
+        {page === 'transcripcion' && (
+          <section className="transcription" aria-label="Sesión de transcripción">
+            <p>Con el permiso de quienes participan, activa el micrófono para enviar fragmentos de conversación a Gemini. La transcripción se mantiene en esta pestaña hasta que la recargues o inicies otra sesión.</p>
+            <button className="main-button" onClick={toggleTranscription} disabled={running && !transcribing}>
+              {transcribing ? 'Detener transcripción' : 'Iniciar transcripción'}
+            </button>
+            {running && !transcribing && <p className="settings-description">Detén la escucha para iniciar una transcripción.</p>}
+            {transcribing && <p role="status">{status === 'requesting' ? 'Solicitando permiso del micrófono…' : 'Transcripción en curso'}</p>}
+            <p>La transcripción puede contener errores. Los números de voz se refieren a cada fragmento.</p>
+            {transcriptGap && <p role="status">Se omitieron fragmentos mientras Gemini procesaba audio anterior.</p>}
+            <div className="transcript-stream" role="log" aria-label="Fragmentos transcritos">
+              {!transcript.length && <p className="settings-description">Aún no hay texto transcrito.</p>}
+              {transcript.map(segment => <div key={segment.id} className="transcript-segment">
+                {segment.turns.map(({ speaker, text }, index) => <p key={index}>
+                  <strong>{speaker ? `Voz ${speaker}` : 'Voz sin identificar'}</strong> {text}
+                </p>)}
+              </div>)}
+            </div>
           </section>
-        </div>
+        )}
       </main>
+
+      {preferences.fullscreen && pendingAlert && minimized !== pendingAlert.id && (
+        <AttentionDialog key={pendingAlert.id} detection={pendingAlert}
+          onDismiss={() => acknowledge(pendingAlert.id)} onMinimize={() => setMinimized(pendingAlert.id)} />
+      )}
 
       <footer className="shell footer">
         <p><Info size={16} aria-hidden="true" /> La detección puede fallar. Mantén activas tus alertas habituales.</p>

@@ -1,0 +1,5 @@
+{
+  "repeating_alarm": { "types": ["emergency_alarm"], "label": "Podría ser una alarma repetitiva." },
+  "door_activity": { "types": ["doorbell", "strong_impact"], "label": "Es posible que alguien esté tocando la puerta." },
+  "person_calling": { "types": ["voice"], "label": "Es posible que alguien esté llamando." }
+}
