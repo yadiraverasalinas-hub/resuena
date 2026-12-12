@@ -1,0 +1,6 @@
+{
+  "emergency_alarm": { "label": "Alarma de emergencia", "priority": "high" },
+  "doorbell": { "label": "Timbre de puerta", "priority": "medium" },
+  "vehicle_horn": { "label": "Bocina de vehículo", "priority": "high" },
+  "voice": { "label": "Voz o llamado", "priority": "low" }
+}

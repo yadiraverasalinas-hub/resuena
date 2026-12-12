@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resuena · contrato v1",
+  "$defs": {
+    "SoundType": { "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice"] },
+    "ModelClassification": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["emergency_alarm", "doorbell", "vehicle_horn", "voice", "none"] }
+      }
+    },
+    "ClassifyRequest": {
+      "type": "object",
+      "required": ["mimeType", "audioBase64"],
+      "properties": {
+        "mimeType": { "const": "audio/wav" },
+        "audioBase64": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 2100000,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "contentEncoding": "base64",
+          "contentMediaType": "audio/wav",
+          "description": "WAV PCM mono de 16 bits con cabecera estándar de 44 bytes, entre 8 y 192 kHz y hasta 4 segundos."
+        }
+      }
+    },
+    "Detection": {
+      "type": "object",
+      "required": ["id", "type", "label", "priority", "detectedAt", "source"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "type": { "$ref": "#/$defs/SoundType" },
+        "label": { "type": "string" },
+        "priority": { "enum": ["high", "medium", "low"] },
+        "detectedAt": { "type": "string", "format": "date-time" },
+        "source": { "enum": ["gemini", "demo"] }
+      },
+      "description": "Etiqueta y prioridad se determinan con shared/sound-types.json."
+    },
+    "ClassifyResponse": {
+      "type": "object",
+      "required": ["detection"],
+      "properties": {
+        "detection": { "oneOf": [{ "$ref": "#/$defs/Detection" }, { "type": "null" }] }
+      }
+    },
+    "HealthResponse": {
+      "type": "object",
+      "required": ["status", "geminiConfigured"],
+      "properties": {
+        "status": { "const": "ok" },
+        "geminiConfigured": { "type": "boolean" }
+      }
+    },
+    "ApiError": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "enum": ["INVALID_JSON", "INVALID_AUDIO", "INVALID_CONTENT_TYPE", "PAYLOAD_TOO_LARGE", "CLASSIFICATION_FAILED", "GEMINI_NOT_CONFIGURED", "CLASSIFICATION_TIMEOUT", "NOT_FOUND", "SERVER_ERROR"] },
+            "message": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
