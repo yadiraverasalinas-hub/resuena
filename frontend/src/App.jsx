@@ -7,6 +7,9 @@ import { History } from './components/History.jsx'
 import { Preferences } from './components/Preferences.jsx'
 import { restoreDetection } from './audio/detections.js'
 import { useListening } from './audio/useListening.js'
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import { auth } from './firebase.js'
+import { saveCloudDetection, watchCloudHistory } from './cloudHistory.js'
 
 // Conserva las alertas guardadas antes del cambio de nombre.
 const storageKey = 'ecosena-history-v1'
@@ -29,8 +32,8 @@ function readStored(key) {
   }
 }
 
-function readHistory() {
-  const stored = readStored(storageKey)
+function readHistory(key) {
+  const stored = readStored(key)
   return Array.isArray(stored) ? stored.map(restoreDetection).filter(Boolean).slice(0, maxHistory) : []
 }
 
@@ -68,18 +71,35 @@ function currentPage() {
 }
 
 export default function App() {
+  const [user, setUser] = useState(auth ? undefined : null)
+  useEffect(() => auth ? onAuthStateChanged(auth, setUser) : undefined, [])
+  if (user === undefined) return <main className="shell" role="status">Cargando sesión…</main>
+  return <Resuena key={user?.uid ?? 'guest'} user={user} />
+}
+
+function Resuena({ user }) {
+  const historyKey = user ? `${storageKey}:${user.uid}` : storageKey
   const [mode, setMode] = useState('demo')
   const [page, setPage] = useState(currentPage)
-  const [history, setHistory] = useState(readHistory)
+  const [history, setHistory] = useState(() => readHistory(historyKey))
   const [preferences, setPreferences] = useState(readPreferences)
+  const [cloudHistory, setCloudHistory] = useState(null)
+  const [cloudError, setCloudError] = useState('')
+  const [accountMessage, setAccountMessage] = useState('')
+  const [accountBusy, setAccountBusy] = useState(false)
   const [latest, setLatest] = useState(null)
   const [minimized, setMinimized] = useState(null)
   const [transcript, setTranscript] = useState([])
   const [transcriptGap, setTranscriptGap] = useState(false)
   const lastDetection = useRef(null)
   const heading = useRef(null)
-  useSave(storageKey, history)
+  useSave(historyKey, history)
   useSave(preferenceKey, preferences)
+  useEffect(() => {
+    if (user && page === 'historial') {
+      return watchCloudHistory(user.uid, setCloudHistory, () => setCloudError('No se pudo cargar el historial de la cuenta.'))
+    }
+  }, [user, page])
   useEffect(() => {
     function navigate() {
       setPage(currentPage())
@@ -106,6 +126,11 @@ export default function App() {
       setLatest(detection)
       const pending = detection.priority !== 'info' && (preferences.attention || preferences.persistent || preferences.fullscreen)
       setHistory(current => recordDetection(current, detection, pending))
+      if (user && detection.source === 'gemini') {
+        void saveCloudDetection(user.uid, detection).catch(() => {
+          setAccountMessage('No se pudo guardar una detección en la nube. Sigue disponible en este navegador.')
+        })
+      }
       if (preferences.vibrate && detection.source === 'gemini' &&
           ['critical', 'high'].includes(detection.priority)) navigator.vibrate?.([150, 80, 150])
     },
@@ -155,6 +180,10 @@ export default function App() {
   }
 
   function toggleListening() {
+    if (!running && !demo && (auth || import.meta.env.VITE_API_URL) && !user) {
+      setAccountMessage('Inicia sesión con Google para usar el micrófono.')
+      return
+    }
     setLatest(null)
     lastDetection.current = null
     if (running) stop()
@@ -166,9 +195,30 @@ export default function App() {
       stop()
       return
     }
+    if ((auth || import.meta.env.VITE_API_URL) && !user) {
+      setAccountMessage('Inicia sesión con Google para transcribir.')
+      return
+    }
     setTranscript([])
     setTranscriptGap(false)
     void start('transcription')
+  }
+
+  async function changeAccount() {
+    setAccountMessage('')
+    setAccountBusy(true)
+    try {
+      if (user) {
+        stop()
+        await signOut(auth)
+      } else {
+        await signInWithPopup(auth, new GoogleAuthProvider())
+      }
+    } catch {
+      setAccountMessage(user ? 'No se pudo cerrar la sesión.' : 'No se pudo iniciar sesión. Revisa el permiso de ventanas emergentes e inténtalo de nuevo.')
+    } finally {
+      setAccountBusy(false)
+    }
   }
 
   return (
@@ -192,6 +242,15 @@ export default function App() {
           <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
           {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
         </div>
+        {auth && (
+          <div className="session-strip">
+            <span>{user ? user.email : 'Inicia sesión para usar Gemini y guardar tus detecciones.'}</span>
+            <button type="button" className="secondary-button" disabled={accountBusy} onClick={changeAccount}>
+              {user ? 'Cerrar sesión' : 'Iniciar sesión con Google'}
+            </button>
+          </div>
+        )}
+        {accountMessage && <p className="settings-description" role="status">{accountMessage}</p>}
 
         {running && (transcribing ? page !== 'transcripcion' : page !== 'inicio') && (
           <div className="session-strip" role="status">
@@ -272,7 +331,25 @@ export default function App() {
             </aside>
           </div>
         )}
-        {page === 'historial' && <History history={history} />}
+        {page === 'historial' && (
+          <>
+            {user && <h2>En este dispositivo</h2>}
+            <History history={history} />
+            {user && (
+              <section aria-labelledby="cloud-history-title">
+                <h2 id="cloud-history-title">Historial de la cuenta</h2>
+                {cloudError && <p role="status">{cloudError}</p>}
+                {cloudHistory === null && !cloudError && <p role="status">Cargando historial de la cuenta…</p>}
+                {cloudHistory?.length === 0 && <p>Todavía no hay detecciones del micrófono guardadas.</p>}
+                {!!cloudHistory?.length && (
+                  <ol className="history-list">
+                    {cloudHistory.map(detection => <li key={detection.id}><Detection detection={detection} /></li>)}
+                  </ol>
+                )}
+              </section>
+            )}
+          </>
+        )}
         {page === 'configuracion' && <Preferences preferences={preferences} onChange={setPreference} />}
         {page === 'transcripcion' && (
           <section className="transcription" aria-label="Sesión de transcripción">

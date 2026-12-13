@@ -1,5 +1,8 @@
 import catalog from '../../../shared/sound-types.json'
 import contexts from '../../../shared/sound-contexts.json'
+import { auth } from '../firebase.js'
+
+const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 
 export const demoSequence = [
   ['doorbell', 900, 'door_activity', 'medium'],
@@ -47,13 +50,18 @@ export function restoreDetection(value) {
 }
 
 async function analyze(path, audioBase64, signal, extra = {}) {
-  const response = await fetch(path, {
+  const user = auth?.currentUser
+  const token = await user?.getIdToken()
+  signal.throwIfAborted()
+  if (auth?.currentUser !== user || (apiOrigin && !token)) throw new Error('Inicia sesión para usar el micrófono.')
+  const response = await fetch(`${apiOrigin}${path}`, {
     method: 'POST',
     signal,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ mimeType: 'audio/wav', audioBase64, ...extra }),
   })
   const data = await response.json().catch(() => null)
+  if (auth?.currentUser !== user) throw new Error('La sesión de la cuenta cambió. Vuelve a activar el micrófono.')
   if (!response.ok) throw new Error(data?.error?.message ?? 'No pudimos conectar con el servidor de audio.')
   return data
 }
