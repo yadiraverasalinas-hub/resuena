@@ -1,24 +1,79 @@
 import express from 'express'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
 import { classifyAudio, transcribeAudio } from './gemini.js'
 import catalog from '../../shared/sound-types.json' with { type: 'json' }
 
 const app = express()
 const port = Number(process.env.PORT || 3001)
+const onRender = process.env.RENDER === 'true'
+const host = onRender ? '0.0.0.0' : '127.0.0.1'
+const corsOrigin = process.env.CORS_ORIGIN?.trim()
+const projectId = process.env.FIREBASE_PROJECT_ID?.trim()
+const firebaseAuth = projectId ? getAuth(initializeApp({ projectId })) : null
 const key = process.env.GEMINI_API_KEY?.trim()
 const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 const maxBase64Length = 2_100_000
 const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))
 
 app.disable('x-powered-by')
-app.use('/api', (_req, res, next) => {
+app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
+  res.vary('Origin')
+  if (corsOrigin && req.get('Origin') === corsOrigin) {
+    res.set('Access-Control-Allow-Origin', corsOrigin)
+    if (req.method === 'OPTIONS') {
+      res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+      return res.sendStatus(204)
+    }
+  }
   next()
 })
 
 function sendError(res, status, code, message) {
   return res.status(status).json({ error: { code, message } })
+}
+
+const audioRequests = new Map()
+const rateWindowMs = 60_000
+setInterval(() => {
+  const now = Date.now()
+  for (const [uid, window] of audioRequests) {
+    if (window.expiresAt <= now) audioRequests.delete(uid)
+  }
+}, rateWindowMs).unref()
+
+async function requireAudioSession(req, res, next) {
+  if (!firebaseAuth) {
+    if (!onRender) return next()
+    return sendError(res, 503, 'AUTH_NOT_CONFIGURED', 'Configura Firebase en el servidor para habilitar el micrófono.')
+  }
+
+  const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
+  if (!token) return sendError(res, 401, 'AUTH_REQUIRED', 'Inicia sesión para usar el micrófono.')
+
+  let uid
+  try {
+    uid = (await firebaseAuth.verifyIdToken(token)).uid
+  } catch {
+    return sendError(res, 401, 'AUTH_REQUIRED', 'La sesión no es válida. Vuelve a iniciar sesión.')
+  }
+
+  const now = Date.now()
+  let window = audioRequests.get(uid)
+  if (!window || window.expiresAt <= now) {
+    window = { count: 0, expiresAt: now + rateWindowMs }
+    audioRequests.set(uid, window)
+  }
+  if (window.count >= 30) {
+    res.set('Retry-After', String(Math.ceil((window.expiresAt - now) / 1000)))
+    return sendError(res, 429, 'RATE_LIMITED', 'Enviaste demasiados fragmentos. Intenta de nuevo en unos segundos.')
+  }
+  window.count += 1
+  next()
 }
 
 function readAudioDuration(audioBase64) {
@@ -76,8 +131,8 @@ function audioEndpoint(analyze, classify) {
   }
 }
 
-app.post('/api/classify', audioJson, audioEndpoint(async (...args) => ({ detection: await classifyAudio(...args) }), true))
-app.post('/api/transcribe', audioJson, audioEndpoint(transcribeAudio, false))
+app.post('/api/classify', requireAudioSession, audioJson, audioEndpoint(async (...args) => ({ detection: await classifyAudio(...args) }), true))
+app.post('/api/transcribe', requireAudioSession, audioJson, audioEndpoint(transcribeAudio, false))
 
 app.use('/api', (_req, res) => sendError(res, 404, 'NOT_FOUND', 'Ruta de API desconocida.'))
 if (existsSync(dist)) app.use(express.static(dist))
@@ -90,6 +145,6 @@ app.use((error, _req, res, next) => {
   return sendError(res, 500, 'SERVER_ERROR', 'Ocurrió un error en el servidor.')
 })
 
-app.listen(port, '127.0.0.1', () => {
-  console.log(`Resuena → http://127.0.0.1:${port}`)
+app.listen(port, host, () => {
+  console.log(`Resuena → http://${host}:${port}`)
 })

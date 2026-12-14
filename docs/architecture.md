@@ -51,11 +51,15 @@ Cada detección incluye tipo, etiqueta, prioridad, fecha UTC y origen. El client
 | 400 | `INVALID_JSON`, `INVALID_AUDIO` o `INVALID_SOUND_TYPES` |
 | 413 | `PAYLOAD_TOO_LARGE` |
 | 415 | `INVALID_CONTENT_TYPE` |
+| 401 | `AUTH_REQUIRED` cuando falta una sesión válida |
+| 429 | `RATE_LIMITED` al superar 30 solicitudes de audio por minuto por cuenta |
 | 502 | `CLASSIFICATION_FAILED` |
-| 503 | `GEMINI_NOT_CONFIGURED` |
+| 503 | `GEMINI_NOT_CONFIGURED` o `AUTH_NOT_CONFIGURED` |
 | 504 | `CLASSIFICATION_TIMEOUT` |
 
-La clave se lee de `.env` en Express y se envía mediante cabecera al proveedor. Resuena no guarda ni registra audio. La transcripción requiere una sesión separada de la escucha y el texto queda en memoria de la pestaña. El proceso escucha en localhost para la demo. Si se publica el backend, proteger el acceso y limitar el consumo de cuota son tareas previas a la exposición.
+La clave se lee del entorno de Express y se envía mediante cabecera al proveedor. Resuena no guarda ni registra audio. La transcripción requiere una sesión separada de la escucha y el texto queda en memoria de la pestaña.
+
+En local, Express escucha en localhost. En Render escucha en `0.0.0.0` y usa el `PORT` del servicio. `render.yaml` configura un servicio Node desde la raíz y comprueba `/api/health`. En Render, `CORS_ORIGIN` debe ser el origen del sitio de Pages y `FIREBASE_PROJECT_ID` debe coincidir con `VITE_FIREBASE_PROJECT_ID` del frontend. Los endpoints de audio verifican el token de Firebase antes de procesar la solicitud. El límite de 30 solicitudes por minuto por cuenta se mantiene en memoria de cada instancia. El endpoint de estado sigue disponible aunque falte la configuración de IA.
 
 El modelo predeterminado es Gemini 3.5 Flash-Lite. [Ficha del modelo](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite).
 

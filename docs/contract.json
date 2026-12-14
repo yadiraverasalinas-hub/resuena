@@ -96,7 +96,7 @@
           "type": "object",
           "required": ["code", "message"],
           "properties": {
-            "code": { "enum": ["INVALID_JSON", "INVALID_AUDIO", "INVALID_CONTENT_TYPE", "INVALID_SOUND_TYPES", "PAYLOAD_TOO_LARGE", "CLASSIFICATION_FAILED", "GEMINI_NOT_CONFIGURED", "CLASSIFICATION_TIMEOUT", "NOT_FOUND", "SERVER_ERROR"] },
+            "code": { "enum": ["INVALID_JSON", "INVALID_AUDIO", "INVALID_CONTENT_TYPE", "INVALID_SOUND_TYPES", "PAYLOAD_TOO_LARGE", "CLASSIFICATION_FAILED", "GEMINI_NOT_CONFIGURED", "CLASSIFICATION_TIMEOUT", "AUTH_NOT_CONFIGURED", "AUTH_REQUIRED", "RATE_LIMITED", "NOT_FOUND", "SERVER_ERROR"] },
             "message": { "type": "string" }
           }
         }
