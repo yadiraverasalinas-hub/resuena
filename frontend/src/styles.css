@@ -18,7 +18,7 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
-.shell { width: min(1104px, calc(100% - 88px)); margin-inline: auto; }
+.shell { width: min(480px, calc(100% - 32px)); margin-inline: auto; }
 
 .site-header {
   background: #fdfdf9;
@@ -26,11 +26,12 @@ a { color: inherit; }
 }
 
 .header-row {
-  min-height: 68px;
+  min-height: 58px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 10px;
 }
 
 .brand {
@@ -58,12 +59,16 @@ a { color: inherit; }
 
 .site-nav {
   display: flex;
+  width: 100%;
   align-items: stretch;
-  gap: 4px 18px;
-  flex-wrap: wrap;
+  gap: 0 12px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
 }
 
 .site-nav a {
+  flex: 0 0 auto;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -95,8 +100,8 @@ a { color: inherit; }
 
 .dashboard {
   display: grid;
-  grid-template-columns: minmax(0, 1.78fr) minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 25px;
   align-items: stretch;
 }
 
@@ -253,8 +258,9 @@ a { color: inherit; }
 .current-empty p { margin-top: 3px; }
 
 .history-panel {
-  padding: 2px 0 0 28px;
-  border-left: 1px solid var(--line);
+  padding: 19px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
   scroll-margin-top: 20px;
 }
 
@@ -352,7 +358,7 @@ a { color: inherit; }
 }
 
 .secondary-button:hover { background: #edf3eb; }
-.settings-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .setting-group { margin: 0; min-inline-size: 0; padding: 0; border: 0; }
 .setting-group legend { margin-bottom: 10px; padding: 0; font-size: 1.13rem; font-weight: 720; }
 .profile-actions, .attention-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
@@ -363,9 +369,38 @@ a { color: inherit; }
 .attention-toggle { border-block: 1px solid var(--line); }
 .settings-description { margin: 9px 0; color: var(--muted); font-size: .875rem; }
 
-.account-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.account-form label { display: grid; gap: 4px; flex: 1 1 180px; }
-.account-form input { width: 100%; min-height: 44px; padding: 8px; font: inherit; }
+.account-panel {
+  margin: 0 0 28px;
+  padding: 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fdfdf9;
+  box-shadow: 0 8px 24px rgb(32 40 34 / 6%);
+}
+.account-heading { margin-bottom: 20px; }
+.account-eyebrow { color: var(--pine); font-size: .78rem; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+.account-heading h2 { margin-top: 5px; font-size: 1.45rem; line-height: 1.2; letter-spacing: -.035em; }
+.account-heading p { margin-top: 7px; color: var(--muted); font-size: .9rem; }
+.account-form { display: grid; gap: 8px; }
+.account-form > label { margin-top: 4px; font-size: .875rem; font-weight: 650; }
+.account-form input { width: 100%; min-height: 50px; padding: 11px 12px; color: var(--text); background: #fff; border: 1px solid #aeb9af; border-radius: 7px; font: inherit; }
+.account-form input::placeholder { color: #707b72; opacity: 1; }
+.account-form input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-color: var(--pine); }
+.password-field { position: relative; }
+.password-field input { padding-right: 50px; }
+.password-visibility { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
+.password-visibility:hover { color: var(--pine); background: #edf3eb; }
+.forgot-password { justify-self: end; margin: 2px 0 6px; }
+.account-submit { width: 100%; min-height: 50px; margin-top: 8px; border-radius: 7px; }
+.account-text-button { padding: 4px 0; border: 0; color: var(--pine); background: transparent; font: inherit; font-size: .875rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.account-text-button:disabled { opacity: .6; cursor: default; }
+.account-switch { margin-top: 12px; color: var(--muted); text-align: center; font-size: .875rem; }
+.account-notice { margin-top: 14px; padding: 11px 12px; border-left: 4px solid var(--pine); border-radius: 0 5px 5px 0; color: var(--pine); background: #e9f2e9; font-size: .875rem; }
+.account-user { display: flex; align-items: center; gap: 11px; }
+.account-avatar { flex: 0 0 auto; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: #fff; background: var(--pine); font-weight: 750; }
+.account-user-copy { display: grid; flex: 1; min-width: 0; gap: 2px; font-size: .875rem; }
+.account-user-copy span { overflow-wrap: anywhere; color: var(--muted); }
+.account-profile-status { margin-top: 12px; color: var(--muted); font-size: .84rem; }
 .session-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-block: 1px solid var(--line); margin-bottom: 16px; font-size: .92rem; }
 .pending-section { margin: 0 0 28px; }
 .pending-section h2, .history-summary h2 { font-size: 1.15rem; margin-bottom: 8px; }
@@ -401,27 +436,18 @@ a { color: inherit; }
 .attention-content h2 { margin-bottom: 10px; font-size: 1.4rem; }
 
 @media (max-width: 840px) {
-  .shell { width: calc(100% - 48px); }
-  .dashboard { gap: 22px; }
-  .history-panel { padding-left: 18px; }
   .monitor-controls { gap: 13px; }
 }
 
 @media (max-width: 740px) {
-  .shell { width: calc(100% - 40px); }
   .layout { padding-block: 29px 28px; }
   .intro { margin-bottom: 23px; }
-  .dashboard { grid-template-columns: minmax(0, 1fr); gap: 25px; }
-  .history-panel { padding: 19px 0 0; border: 0; border-top: 1px solid var(--line); }
   .history-empty { padding-block: 15px; }
-  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .header-row { align-items: flex-start; flex-direction: column; gap: 3px; padding-top: 10px; }
-  .site-nav { gap: 0 10px; }
 }
 
 @media (max-width: 470px) {
-  .shell { width: calc(100% - 32px); }
-  .header-row { min-height: 58px; }
+  .layout { padding-block: 22px 24px; }
+  .account-panel { margin-bottom: 23px; padding: 20px 15px; }
   .monitor-state { min-height: unset; gap: 12px; padding: 18px 14px; }
   .mic-icon { width: 40px; height: 40px; }
   .mic-icon svg { width: 22px; height: 22px; }
