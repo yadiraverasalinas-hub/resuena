@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['email', 'createdAt'])
+        && request.resource.data.email is string
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /users/{uid}/detections/{id} {
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && validDetection();
+
+      function validDetection() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['type', 'detectedAt', 'durationMs', 'context', 'confidence'])
+          && d.type in ['emergency_alarm', 'doorbell', 'vehicle_horn', 'voice', 'strong_impact', 'ambient']
+          && d.detectedAt is string && d.detectedAt.size() <= 32
+          && (d.durationMs == null || (d.durationMs is int && d.durationMs > 0 && d.durationMs <= 4000))
+          && ((d.context == null && d.confidence == null)
+            || (d.context in ['repeating_alarm', 'door_activity', 'person_calling']
+              && d.confidence in ['low', 'medium', 'high']));
+      }
+    }
+  }
+}

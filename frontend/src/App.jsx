@@ -5,9 +5,10 @@ import { AttentionDialog } from './components/AttentionDialog.jsx'
 import { Detection } from './components/Detection.jsx'
 import { History } from './components/History.jsx'
 import { Preferences } from './components/Preferences.jsx'
+import { Account } from './components/Account.jsx'
 import { restoreDetection } from './audio/detections.js'
 import { useListening } from './audio/useListening.js'
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from './firebase.js'
 import { saveCloudDetection, watchCloudHistory } from './cloudHistory.js'
 
@@ -86,7 +87,6 @@ function Resuena({ user }) {
   const [cloudHistory, setCloudHistory] = useState(null)
   const [cloudError, setCloudError] = useState('')
   const [accountMessage, setAccountMessage] = useState('')
-  const [accountBusy, setAccountBusy] = useState(false)
   const [latest, setLatest] = useState(null)
   const [minimized, setMinimized] = useState(null)
   const [transcript, setTranscript] = useState([])
@@ -204,23 +204,6 @@ function Resuena({ user }) {
     void start('transcription')
   }
 
-  async function changeAccount() {
-    setAccountMessage('')
-    setAccountBusy(true)
-    try {
-      if (user) {
-        stop()
-        await signOut(auth)
-      } else {
-        await signInWithPopup(auth, new GoogleAuthProvider())
-      }
-    } catch {
-      setAccountMessage(user ? 'No se pudo cerrar la sesión.' : 'No se pudo iniciar sesión. Revisa el permiso de ventanas emergentes e inténtalo de nuevo.')
-    } finally {
-      setAccountBusy(false)
-    }
-  }
-
   return (
     <>
       <header className="site-header">
@@ -242,14 +225,7 @@ function Resuena({ user }) {
           <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
           {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
         </div>
-        {auth && (
-          <div className="session-strip">
-            <span>{user ? user.email : 'Inicia sesión para usar Gemini y guardar tus detecciones.'}</span>
-            <button type="button" className="secondary-button" disabled={accountBusy} onClick={changeAccount}>
-              {user ? 'Cerrar sesión' : 'Iniciar sesión con Google'}
-            </button>
-          </div>
-        )}
+        {auth && <Account user={user} onSignOut={stop} />}
         {accountMessage && <p className="settings-description" role="status">{accountMessage}</p>}
 
         {running && (transcribing ? page !== 'transcripcion' : page !== 'inicio') && (
