@@ -26,15 +26,17 @@ a { color: inherit; }
 }
 
 .header-row {
-  min-height: 58px;
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 10px;
+  min-height: 108px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "brand account" "nav nav";
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 8px;
 }
 
 .brand {
+  grid-area: brand;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -58,32 +60,53 @@ a { color: inherit; }
 }
 
 .site-nav {
+  grid-area: nav;
   display: flex;
   width: 100%;
   align-items: stretch;
-  gap: 0 12px;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
+  justify-content: space-between;
+  gap: 4px;
 }
 
 .site-nav a {
-  flex: 0 0 auto;
-  min-height: 44px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 54px;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  padding-inline: 4px;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
-  font-size: .875rem;
+  font-size: .72rem;
   font-weight: 650;
   text-decoration: none;
 }
 
 .site-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .site-nav a[aria-current] { color: var(--pine); border-bottom-color: var(--pine); }
-.layout { padding-block: 52px 44px; }
-.intro { margin-bottom: 32px; }
+.site-nav a svg { flex: 0 0 auto; }
+.account-link {
+  grid-area: account;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--pine);
+  background: #fdfdf9;
+  font-size: .83rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.account-link[aria-current] { border-color: #63806d; background: #edf3eb; }
+.layout { padding-block: 30px 32px; }
+.intro { margin-bottom: 25px; }
 
 .intro h1 {
   font-size: clamp(2rem, 3.6vw, 2.625rem);
@@ -370,13 +393,24 @@ a { color: inherit; }
 .settings-description { margin: 9px 0; color: var(--muted); font-size: .875rem; }
 
 .account-panel {
-  margin: 0 0 28px;
-  padding: 22px 18px;
+  width: min(100%, 420px);
+  margin: 0 auto 28px;
+  padding: 24px 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fdfdf9;
   box-shadow: 0 8px 24px rgb(32 40 34 / 6%);
 }
+.account-unavailable {
+  width: min(100%, 420px);
+  margin-inline: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fdfdf9;
+}
+.account-unavailable h2 { font-size: 1.05rem; }
+.account-unavailable p { margin-top: 6px; color: var(--muted); font-size: .9rem; }
 .account-heading { margin-bottom: 20px; }
 .account-eyebrow { color: var(--pine); font-size: .78rem; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
 .account-heading h2 { margin-top: 5px; font-size: 1.45rem; line-height: 1.2; letter-spacing: -.035em; }
@@ -448,6 +482,10 @@ a { color: inherit; }
 @media (max-width: 470px) {
   .layout { padding-block: 22px 24px; }
   .account-panel { margin-bottom: 23px; padding: 20px 15px; }
+  .header-row { min-height: 102px; }
+  .site-nav { gap: 2px; }
+  .site-nav a { font-size: .68rem; }
+  .account-link { min-height: 38px; padding-inline: 9px; }
   .monitor-state { min-height: unset; gap: 12px; padding: 18px 14px; }
   .mic-icon { width: 40px; height: 40px; }
   .mic-icon svg { width: 22px; height: 22px; }

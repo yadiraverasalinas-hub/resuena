@@ -1,4 +1,4 @@
-import { AudioLines, Bell, Info, Mic, MicOff, Play, Square } from 'lucide-react'
+import { AudioLines, Bell, Captions, Clock3, Info, Mic, MicOff, Play, Settings2, Square, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import catalog from '../../shared/sound-types.json'
 import { AttentionDialog } from './components/AttentionDialog.jsx'
@@ -17,7 +17,8 @@ const storageKey = 'ecosena-history-v1'
 const maxHistory = 100
 const preferenceKey = 'resuena-preferences-v1'
 const defaults = { categories: Object.keys(catalog), attention: false, persistent: false, fullscreen: false, visual: true, vibrate: true }
-const pages = { inicio: 'Inicio', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración' }
+const pages = { inicio: 'Inicio', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración', cuenta: 'Cuenta' }
+const pageIcons = { inicio: AudioLines, historial: Clock3, transcripcion: Captions, configuracion: Settings2 }
 const priorityOrder = { critical: 0, high: 1, normal: 2, info: 3 }
 
 const sourceOptions = [
@@ -161,7 +162,7 @@ function Resuena({ user }) {
   const pendingAlerts = history.filter(item => item.pending === true).reverse()
     .sort((first, second) => priorityOrder[first.priority] - priorityOrder[second.priority])
   const pendingAlert = pendingAlerts[0]
-  const pageTitle = page === 'inicio' ? 'Escucha del entorno' : pages[page]
+  const pageTitle = page === 'inicio' ? 'Escucha del entorno' : page === 'cuenta' ? 'Tu cuenta' : pages[page]
 
   function setPreference(key, value) {
     setPreferences(current => ({ ...current, [key]: value }))
@@ -213,10 +214,20 @@ function Resuena({ user }) {
             <span>Resuena</span>
           </a>
           <nav className="site-nav" aria-label="Navegación principal">
-            {Object.entries(pages).map(([id, label]) => (
-              <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>{label}</a>
-            ))}
+            {Object.entries(pages).filter(([id]) => id !== 'cuenta').map(([id, label]) => {
+              const Icon = pageIcons[id]
+              return (
+                <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{id === 'configuracion' ? 'Ajustes' : label}</span>
+                </a>
+              )
+            })}
           </nav>
+          <a className="account-link" href="#cuenta" aria-current={page === 'cuenta' ? 'page' : undefined}>
+            <UserRound size={18} aria-hidden="true" />
+            <span>Cuenta</span>
+          </a>
         </div>
       </header>
 
@@ -224,8 +235,18 @@ function Resuena({ user }) {
         <div className="intro">
           <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
           {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
+          {page === 'historial' && <p>Consulta las alertas recientes y revisa lo que ocurrió.</p>}
+          {page === 'transcripcion' && <p>Convierte conversaciones consentidas en texto.</p>}
+          {page === 'configuracion' && <p>Personaliza qué sonidos detectar y cómo recibir avisos.</p>}
+          {page === 'cuenta' && <p>Administra tu acceso y el historial de tu cuenta.</p>}
         </div>
-        {auth && <Account user={user} onSignOut={stop} />}
+        {page === 'cuenta' && auth && <Account user={user} onSignOut={stop} />}
+        {page === 'cuenta' && !auth && (
+          <section className="account-unavailable" role="status">
+            <h2>Cuenta no disponible</h2>
+            <p>Falta configurar Firebase para habilitar el inicio de sesión en esta instalación.</p>
+          </section>
+        )}
         {accountMessage && <p className="settings-description" role="status">{accountMessage}</p>}
 
         {running && (transcribing ? page !== 'transcripcion' : page !== 'inicio') && (
