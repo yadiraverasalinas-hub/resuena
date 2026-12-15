@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { classify, demoDetection, demoSequence, transcribe } from './detections.js'
+import { classify, demoDetection, demoSequence } from './detections.js'
 import { openMicrophone } from './microphone.js'
+import { openLocalTranscriber } from './localTranscription.js'
 
 export function useListening({ onDetection, onTranscript, soundTypes }) {
   const session = useRef(null)
@@ -46,25 +47,30 @@ export function useListening({ onDetection, onTranscript, soundTypes }) {
       return
     }
 
-    setStatus('requesting')
     let busy = false
     try {
+      let transcribe
+      if (mode === 'transcription') {
+        setStatus('loading-model')
+        transcribe = await openLocalTranscriber(signal)
+      }
+      setStatus('requesting')
       await openMicrophone({
         signal,
         onError: fail,
-        async onSamples(encode) {
+        async onSamples(samples, sampleRate, encode) {
           if (busy || signal.aborted) {
             if (mode === 'transcription' && !signal.aborted) handlers.current.onTranscript(null)
             return
           }
           busy = true
           try {
-            const audio = await encode()
-            signal.throwIfAborted()
             if (mode === 'transcription') {
-              const turns = await transcribe(audio, signal)
+              const turns = await transcribe(samples, sampleRate)
               if (!signal.aborted) handlers.current.onTranscript(turns)
             } else {
+              const audio = await encode()
+              signal.throwIfAborted()
               const detection = await classify(audio, signal, handlers.current.soundTypes)
               if (!signal.aborted) handlers.current.onDetection(detection)
             }

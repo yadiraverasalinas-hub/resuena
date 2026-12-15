@@ -8,7 +8,7 @@ const quickPhrases = [
   'Muchas gracias.',
 ]
 
-export function Conversation({ message, onMessageChange, running, transcribing, status, onTranscribe, transcript, transcriptGap }) {
+export function Conversation({ message, onMessageChange, running, transcribing, status, onTranscribe, transcript, transcriptGap, onClearTranscript }) {
   const messageInput = useRef(null)
   const display = useRef(null)
   const speech = useRef(null)
@@ -16,6 +16,8 @@ export function Conversation({ message, onMessageChange, running, transcribing, 
   const [speechError, setSpeechError] = useState('')
   const text = message.trim()
   const canSpeak = typeof window.SpeechSynthesisUtterance === 'function' && !!window.speechSynthesis
+  const preparing = status === 'loading-model' || status === 'requesting'
+  const micStatus = { 'loading-model': 'Preparando el modelo…', requesting: 'Solicitando acceso al micrófono…', active: 'Transcripción en curso' }
 
   useEffect(() => () => {
     if (speech.current) {
@@ -109,26 +111,27 @@ export function Conversation({ message, onMessageChange, running, transcribing, 
         <p className="transcription-description">Convierte lo que dice la otra persona en texto en tu pantalla.</p>
         <div className="mic-summary" role="status">
           <span className={transcribing ? 'mic-indicator is-active' : 'mic-indicator'} aria-hidden="true" />
-          {transcribing ? (status === 'requesting' ? 'Solicitando permiso…' : 'Transcripción en curso') : 'Micrófono apagado'}
+          {transcribing ? micStatus[status] : 'Micrófono apagado'}
         </div>
         <button className={`main-button transcribe-button${transcribing ? ' stop-button' : ''}`} type="button"
           onClick={onTranscribe} disabled={running && !transcribing}>
           {transcribing ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-          {transcribing ? (status === 'requesting' ? 'Cancelar solicitud' : 'Detener transcripción') : 'Iniciar transcripción'}
+          {transcribing ? (preparing ? 'Cancelar' : 'Detener transcripción') : 'Iniciar transcripción'}
         </button>
         {running && !transcribing && <p className="settings-description">Detén la escucha de sonidos para transcribir.</p>}
-        <p className="conversation-privacy"><LockKeyhole size={15} aria-hidden="true" /> <span>Pide permiso antes de transcribir. Se enviarán fragmentos de audio a Gemini.</span></p>
+        <p className="conversation-privacy"><LockKeyhole size={15} aria-hidden="true" /> <span>Pide permiso antes de transcribir. El audio se procesa en tu dispositivo y el texto se borra al recargar o cerrar la página.</span></p>
         {(transcribing || transcript.length > 0 || transcriptGap) && (
           <div className="transcript-results">
             <h3>Transcripción</h3>
-            <p className="settings-description">El texto puede contener errores. Los números de voz corresponden a cada fragmento.</p>
+            <p className="settings-description">El texto puede contener errores.</p>
+            {transcript.length > 0 && !transcribing && (
+              <button className="secondary-button" type="button" onClick={onClearTranscript}>Borrar texto</button>
+            )}
             {transcriptGap && <p role="status">Se omitieron fragmentos mientras se procesaba el audio anterior.</p>}
             <div className="transcript-stream" role="log" aria-label="Fragmentos transcritos" tabIndex={0}>
               {!transcript.length && <p className="settings-description">Aún no hay texto transcrito.</p>}
               {transcript.map(segment => <div key={segment.id} className="transcript-segment">
-                {segment.turns.map(({ speaker, text: line }, index) => <p key={index}>
-                  <strong>{speaker ? `Voz ${speaker}` : 'Voz sin identificar'}</strong> {line}
-                </p>)}
+                {segment.turns.map(({ text: line }, index) => <p key={index}>{line}</p>)}
               </div>)}
             </div>
           </div>

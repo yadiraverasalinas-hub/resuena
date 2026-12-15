@@ -72,10 +72,3 @@ export async function classify(audioBase64, signal, soundTypes) {
   if (isDetection(data?.detection) && data.detection.source === 'gemini') return data.detection
   throw new Error('El servidor devolvió una detección inválida.')
 }
-
-export async function transcribe(audioBase64, signal) {
-  const data = await analyze('/api/transcribe', audioBase64, signal)
-  if (Array.isArray(data?.turns) && data.turns.every(turn =>
-    Number.isInteger(turn?.speaker) && turn.speaker >= 0 && typeof turn.text === 'string')) return data.turns
-  throw new Error('El servidor devolvió una transcripción inválida.')
-}

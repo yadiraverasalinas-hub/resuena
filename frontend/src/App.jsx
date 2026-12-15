@@ -226,10 +226,6 @@ function Resuena({ user }) {
       stop()
       return
     }
-    if ((auth || import.meta.env.VITE_API_URL) && !user) {
-      setAccountMessage('Inicia sesión con Google para transcribir.')
-      return
-    }
     setTranscript([])
     setTranscriptGap(false)
     void start('transcription')
@@ -395,7 +391,8 @@ function Resuena({ user }) {
         {page === 'practica-lsp' && <SignLanguage />}
         {page === 'conversar' && (
           <Conversation message={message} onMessageChange={setMessage} running={running} transcribing={transcribing}
-            status={status} onTranscribe={toggleTranscription} transcript={transcript} transcriptGap={transcriptGap} />
+            status={status} onTranscribe={toggleTranscription} transcript={transcript} transcriptGap={transcriptGap}
+            onClearTranscript={() => { setTranscript([]); setTranscriptGap(false) }} />
         )}
       </main>
 

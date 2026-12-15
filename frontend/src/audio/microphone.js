@@ -65,7 +65,7 @@ export async function openMicrophone({ signal, onSamples, onError }) {
     signal.throwIfAborted()
     source = context.createMediaStreamSource(stream)
     capture = new AudioWorkletNode(context, 'audio-capture')
-    capture.port.onmessage = ({ data }) => onSamples(() => toWavBase64(data, context.sampleRate))
+    capture.port.onmessage = ({ data }) => onSamples(data, context.sampleRate, () => toWavBase64(data, context.sampleRate))
     capture.onprocessorerror = () => onError('Se interrumpió la captura de audio.')
     stream.getAudioTracks().forEach(track => {
       track.onended = () => onError('El micrófono se desconectó o perdió el permiso.')

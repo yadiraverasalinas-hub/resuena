@@ -8,6 +8,7 @@
     "test": "node --test src/lsp/model.test.js"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "@mediapipe/tasks-vision": "^1.4.0",
     "firebase": "^13.5.0",
     "lucide-react": "^0.468.0",
