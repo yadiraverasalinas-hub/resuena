@@ -12,6 +12,30 @@ const stages = [
   { title: 'Traducción', description: 'La seña reconocida se expresará en español.' },
 ]
 
+const datasets = [
+  {
+    name: 'PUCP-DGI156 · PeruSIL',
+    detail: 'Videos segmentados, subtítulos SRT y keypoints de 27 puntos. Licencia CC0 1.0.',
+    fit: 'Candidato piloto: revisar el esquema de puntos y la alineación de las anotaciones.',
+    url: 'https://datos.pucp.edu.pe/dataset.xhtml?persistentId=hdl:20.500.12534/OJYYYS',
+    label: 'Ver dataset PUCP-DGI156',
+  },
+  {
+    name: 'PUCP 305 glosas',
+    detail: 'Videos y anotaciones ELAN con señas y oraciones de ejemplo. CC BY-NC 4.0; solo investigación.',
+    fit: 'Requiere solicitar acceso y confirmar que el uso previsto cumple sus términos.',
+    url: 'https://datos.pucp.edu.pe/dataset.xhtml?persistentId=hdl:20.500.12534/JU4OLG',
+    label: 'Ver dataset PUCP 305',
+  },
+  {
+    name: 'VideoLSP10',
+    detail: '600 videos de 10 frases grabados con Kinect v1 y 25 participantes. CC BY-NC 4.0.',
+    fit: 'Útil como referencia; sus datos RGB-D y esqueletos no coinciden con la cámara móvil.',
+    url: 'https://github.com/videoLSP/VideoLSP10',
+    label: 'Ver dataset VideoLSP10',
+  },
+]
+
 function drawConnections(context, landmarks, connections, width, height) {
   if (!landmarks?.length) return
   context.beginPath()
@@ -303,7 +327,29 @@ export function SignLanguage() {
             )
           })}
         </ol>
-        <p className="lsp-next-step">La detección de puntos clave ya funciona en el dispositivo. Para traducir aún se necesita un dataset LSP consentido y entrenar y validar el modelo temporal.</p>
+        <p className="lsp-next-step">La detección de puntos clave ya funciona en el dispositivo. Hay datasets LSP publicados; falta validar sus etiquetas y formatos y entrenar un modelo temporal.</p>
+      </section>
+
+      <section className="lsp-datasets" aria-labelledby="lsp-datasets-title">
+        <div className="lsp-section-heading">
+          <div>
+            <span className="lsp-eyebrow">Fuentes existentes</span>
+            <h2 id="lsp-datasets-title">Datasets LSP para investigar</h2>
+          </div>
+        </div>
+        <ul className="lsp-dataset-list">
+          {datasets.map(({ name, detail, fit, url, label }) => (
+            <li key={name}>
+              <div>
+                <h3>{name}</h3>
+                <p>{detail}</p>
+                <p className="lsp-dataset-fit">{fit}</p>
+              </div>
+              <a href={url} target="_blank" rel="noreferrer">{label}</a>
+            </li>
+          ))}
+        </ul>
+        <p className="lsp-next-step">Los datasets no se descargan ni se incorporan a la app. Cada licencia y condición de acceso debe respetarse; una licencia abierta tampoco sustituye la revisión de procedencia, consentimiento y calidad lingüística.</p>
       </section>
     </div>
   )

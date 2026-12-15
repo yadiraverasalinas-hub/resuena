@@ -1,5 +1,6 @@
 node_modules/
 dist/
+datasets/
 .env
 .env.*
 !.env.example

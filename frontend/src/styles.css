@@ -481,6 +481,13 @@ a { color: inherit; }
 .lsp-stages p { margin-top: 2px; color: var(--muted); font-size: .84rem; }
 .lsp-stage-status { display: inline-block; margin-top: 4px; color: #694c15; font-size: .77rem; font-weight: 650; }
 .lsp-stage-status.is-ready { color: var(--pine); }
+.lsp-datasets { min-width: 0; padding: 17px 0; border-block: 1px solid var(--line); }
+.lsp-dataset-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.lsp-dataset-list li { display: grid; gap: 8px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.lsp-dataset-list h3 { font-size: .93rem; }
+.lsp-dataset-list p { margin-top: 3px; color: var(--muted); font-size: .84rem; }
+.lsp-dataset-list .lsp-dataset-fit { color: var(--pine); }
+.lsp-dataset-list a { justify-self: start; color: var(--pine); font-size: .85rem; font-weight: 700; text-underline-offset: 3px; }
 .attention-dialog {
   position: fixed;
   inset: 0;
