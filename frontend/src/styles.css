@@ -459,8 +459,9 @@ a { color: inherit; }
 .lsp-camera-state > span { width: 8px; height: 8px; border-radius: 50%; background: #89938b; }
 .lsp-camera-state.is-active { color: var(--pine); }
 .lsp-camera-state.is-active > span { background: #267c51; }
-.lsp-video-frame { width: 100%; aspect-ratio: 4 / 3; overflow: hidden; display: grid; place-items: center; border: 1px solid #cbd5c9; border-radius: 9px; color: var(--muted); background: #e9eee7; }
+.lsp-video-frame { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; display: grid; place-items: center; border: 1px solid #cbd5c9; border-radius: 9px; color: var(--muted); background: #e9eee7; }
 .lsp-video-frame video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.lsp-landmark-overlay { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
 .lsp-video-placeholder { display: grid; justify-items: center; gap: 7px; padding: 20px; text-align: center; }
 .lsp-video-placeholder svg { color: var(--pine); }
 .lsp-video-placeholder strong { color: var(--text); font-size: .97rem; }
@@ -468,6 +469,8 @@ a { color: inherit; }
 .lsp-camera-actions { display: flex; margin-top: 12px; }
 .lsp-camera-actions > button { width: 100%; }
 .lsp-camera-actions .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.lsp-detection-button { width: 100%; margin-top: 8px; }
+.lsp-detection-status { margin-top: 10px; color: var(--pine); font-size: .88rem; font-weight: 650; }
 .lsp-privacy, .lsp-next-step { margin-top: 10px; color: var(--muted); font-size: .84rem; }
 .lsp-stages { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .lsp-stages li { display: grid; grid-template-columns: 35px minmax(0, 1fr); gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); }
@@ -477,6 +480,7 @@ a { color: inherit; }
 .lsp-stages strong { font-size: .91rem; }
 .lsp-stages p { margin-top: 2px; color: var(--muted); font-size: .84rem; }
 .lsp-stage-status { display: inline-block; margin-top: 4px; color: #694c15; font-size: .77rem; font-weight: 650; }
+.lsp-stage-status.is-ready { color: var(--pine); }
 .attention-dialog {
   position: fixed;
   inset: 0;
