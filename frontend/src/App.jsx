@@ -1,4 +1,4 @@
-import { AudioLines, Bell, Captions, Clock3, Info, Mic, MicOff, Play, Settings2, Square, UserRound } from 'lucide-react'
+import { AudioLines, Bell, Captions, Clock3, Hand, Info, Mic, MicOff, Play, Settings2, Square, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import catalog from '../../shared/sound-types.json'
 import { AttentionDialog } from './components/AttentionDialog.jsx'
@@ -6,6 +6,7 @@ import { Detection } from './components/Detection.jsx'
 import { History } from './components/History.jsx'
 import { Preferences } from './components/Preferences.jsx'
 import { Account } from './components/Account.jsx'
+import { SignLanguage } from './components/SignLanguage.jsx'
 import { restoreDetection } from './audio/detections.js'
 import { useListening } from './audio/useListening.js'
 import { onAuthStateChanged } from 'firebase/auth'
@@ -17,8 +18,8 @@ const storageKey = 'ecosena-history-v1'
 const maxHistory = 100
 const preferenceKey = 'resuena-preferences-v1'
 const defaults = { categories: Object.keys(catalog), attention: false, persistent: false, fullscreen: false, visual: true, vibrate: true }
-const pages = { inicio: 'Inicio', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración', cuenta: 'Cuenta' }
-const pageIcons = { inicio: AudioLines, historial: Clock3, transcripcion: Captions, configuracion: Settings2 }
+const pages = { inicio: 'Inicio', lsp: 'Conocimiento LSP', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración', cuenta: 'Cuenta' }
+const pageIcons = { inicio: AudioLines, lsp: Hand, historial: Clock3, transcripcion: Captions, configuracion: Settings2 }
 const priorityOrder = { critical: 0, high: 1, normal: 2, info: 3 }
 
 const sourceOptions = [
@@ -219,7 +220,7 @@ function Resuena({ user }) {
               return (
                 <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>
                   <Icon size={18} aria-hidden="true" />
-                  <span>{id === 'configuracion' ? 'Ajustes' : label}</span>
+                  <span>{id === 'configuracion' ? 'Ajustes' : id === 'lsp' ? 'LSP' : label}</span>
                 </a>
               )
             })}
@@ -235,6 +236,7 @@ function Resuena({ user }) {
         <div className="intro">
           <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
           {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
+          {page === 'lsp' && <p>Explora el camino hacia el reconocimiento y la traducción de señas.</p>}
           {page === 'historial' && <p>Consulta las alertas recientes y revisa lo que ocurrió.</p>}
           {page === 'transcripcion' && <p>Convierte conversaciones consentidas en texto.</p>}
           {page === 'configuracion' && <p>Personaliza qué sonidos detectar y cómo recibir avisos.</p>}
@@ -348,6 +350,7 @@ function Resuena({ user }) {
           </>
         )}
         {page === 'configuracion' && <Preferences preferences={preferences} onChange={setPreference} />}
+        {page === 'lsp' && <SignLanguage />}
         {page === 'transcripcion' && (
           <section className="transcription" aria-label="Sesión de transcripción">
             <p>Con el permiso de quienes participan, activa el micrófono para enviar fragmentos de conversación a Gemini. La transcripción se mantiene en esta pestaña hasta que la recargues o inicies otra sesión.</p>

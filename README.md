@@ -12,6 +12,7 @@ Clasifica alarmas de emergencia, timbres, bocinas, voces, golpes fuertes y sonid
 - **Historial:** hora, origen, tipo, prioridad y duración estimada por fragmento. Incluye filtros de periodo y origen y un resumen de las detecciones guardadas.
 - **Configuración:** selección de sonidos, accesos rápidos **Todos los sonidos** y **Solo esenciales**, y controles para aviso visual, persistencia, pantalla completa y vibración.
 - **Transcripción:** sesión separada con micrófono. Agrupa voces distinguibles dentro de cada fragmento y muestra el texto en la pestaña actual.
+- **Conocimiento LSP:** prueba de cámara frontal con permiso explícito y vista previa local. El reconocimiento y la traducción aún no están disponibles; requieren un detector de landmarks, un dataset LSP consentido y un modelo temporal validado. Consulta [el alcance y los requisitos del dataset](docs/lsp.md).
 - **Interfaz móvil:** navegación por secciones y pantalla de cuenta independiente, con controles táctiles; puede abrirse en computadora para desarrollo y pruebas.
 - **Pendiente de validar con el proveedor y un dispositivo físico:** clasificación y transcripción con una clave real, muestras consentidas y vibración en un equipo compatible.
 
