@@ -327,7 +327,7 @@ export function SignLanguage() {
             )
           })}
         </ol>
-        <p className="lsp-next-step">La detección de puntos clave ya funciona en el dispositivo. Hay datasets LSP publicados; falta validar sus etiquetas y formatos y entrenar un modelo temporal.</p>
+        <p className="lsp-next-step">La detección de puntos clave funciona en el dispositivo. El reconocimiento de señas aisladas está en evaluación con clips grabados.</p>
       </section>
 
       <section className="lsp-datasets" aria-labelledby="lsp-datasets-title">
