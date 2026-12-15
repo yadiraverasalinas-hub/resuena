@@ -1,15 +1,20 @@
-import { Camera, CameraOff, Check, CircleHelp, ScanFace, Sparkles } from 'lucide-react'
+import { Camera, CameraOff, Check, CircleHelp, RefreshCw, ScanFace, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { extractModelFeatures, extractSignFrame, loadSignModel, predictSign } from '../lsp/model.js'
 
 const wasmPath = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm'
 const modelPath = 'https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/1/holistic_landmarker.task'
+const signModelPath = `${import.meta.env.BASE_URL}models/lsp-pilot.json`
 const inferenceInterval = 100
+const predictionInterval = 500
+const stablePredictionCount = 3
+const spanishGlosses = { bien: 'Bien', cómo: 'Cómo', no: 'No', sí: 'Sí', tú: 'Tú', ver: 'Ver', yo: 'Yo' }
 
 const stages = [
   { title: 'Cámara en vivo', description: 'Captura de video en este dispositivo.' },
   { title: 'Detección corporal y facial', description: 'Manos, rostro, articulaciones y orientación con MediaPipe Holistic.' },
-  { title: 'Reconocimiento temporal', description: 'Hay un piloto offline de siete glosas; su 43,1 % de acierto no basta para usarlo en vivo.' },
-  { title: 'Traducción', description: 'La seña reconocida se expresará en español.' },
+  { title: 'Reconocimiento de seña aislada', description: 'Prueba experimental con un vocabulario de siete glosas.' },
+  { title: 'Texto en español', description: 'Muestra la palabra asociada a la glosa; no genera frases continuas.' },
 ]
 
 const datasets = [
@@ -59,26 +64,64 @@ function drawPoints(context, landmarks, width, height, radius) {
   context.fill()
 }
 
+function formatCameraLabel(device, index) {
+  return device.label || `Cámara disponible ${index + 1} (nombre oculto por el navegador)`
+}
+
 export function SignLanguage() {
   const [cameraStatus, setCameraStatus] = useState('idle')
   const [detectionStatus, setDetectionStatus] = useState('idle')
+  const [recognitionStatus, setRecognitionStatus] = useState('idle')
   const [detectedPointCount, setDetectedPointCount] = useState(0)
+  const [prediction, setPrediction] = useState(null)
   const [error, setError] = useState('')
   const [stream, setStream] = useState(null)
   const [videoDimensions, setVideoDimensions] = useState(null)
+  const [cameraDevices, setCameraDevices] = useState([])
+  const [selectedCameraId, setSelectedCameraId] = useState('')
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const streamRef = useRef(null)
   const landmarkerRef = useRef(null)
+  const signModelRef = useRef(null)
+  const recognitionEnabledRef = useRef(false)
+  const recognitionRequestRef = useRef(0)
+  const signFramesRef = useRef([])
+  const candidateRef = useRef({ gloss: null, count: 0 })
+  const lastPredictionAtRef = useRef(0)
   const animationFrameRef = useRef(null)
   const initializationRef = useRef(0)
   const mounted = useRef(false)
 
+  async function refreshCameras() {
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      setCameraDevices([])
+      setError('Este navegador no permite consultar las cámaras disponibles.')
+      return
+    }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices())
+        .filter(device => device.kind === 'videoinput')
+      if (!mounted.current) return
+      setCameraDevices(devices)
+      setSelectedCameraId(current => devices.some(device => device.deviceId === current)
+        ? current : '')
+    } catch (cameraError) {
+      if (!mounted.current) return
+      setError(`No se pudieron consultar las cámaras: ${cameraError.message}`)
+    }
+  }
+
   useEffect(() => {
     mounted.current = true
+    void refreshCameras()
+    navigator.mediaDevices?.addEventListener('devicechange', refreshCameras)
     return () => {
       mounted.current = false
+      navigator.mediaDevices?.removeEventListener('devicechange', refreshCameras)
       initializationRef.current += 1
+      recognitionRequestRef.current += 1
+      recognitionEnabledRef.current = false
       if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current)
       landmarkerRef.current?.close()
       streamRef.current?.getTracks().forEach(track => track.stop())
@@ -97,12 +140,20 @@ export function SignLanguage() {
       setError('Este navegador no permite usar la cámara aquí. Abre Resuena con HTTPS o en localhost.')
       return
     }
+    if (!selectedCameraId) {
+      setError('Elige una cámara de esta lista para evitar que el navegador seleccione otra fuente.')
+      return
+    }
 
     setError('')
     setCameraStatus('requesting')
     try {
       const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        video: {
+          deviceId: { exact: selectedCameraId },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+        },
         audio: false,
       })
       if (!mounted.current) {
@@ -113,13 +164,16 @@ export function SignLanguage() {
       streamRef.current = nextStream
       setStream(nextStream)
       setCameraStatus('active')
+      void refreshCameras()
     } catch (cameraError) {
       if (!mounted.current) return
       setCameraStatus('idle')
       setError(cameraError.name === 'NotAllowedError'
         ? 'No se concedió permiso para la cámara. Puedes habilitarlo en los ajustes del navegador e intentarlo de nuevo.'
         : cameraError.name === 'NotFoundError'
-          ? 'No se encontró una cámara disponible en este dispositivo.'
+          ? 'La cámara seleccionada ya no está disponible. Actualiza la lista y elige otra.'
+          : cameraError.name === 'OverconstrainedError'
+            ? 'El navegador ya no reconoce la cámara seleccionada. Actualiza la lista y vuelve a elegirla.'
           : 'No se pudo iniciar la cámara. Revisa que esté disponible y vuelve a intentarlo.')
     }
   }
@@ -178,12 +232,45 @@ export function SignLanguage() {
               setDetectedPointCount((face?.length ?? 0) + (pose?.length ?? 0) +
                 (leftHand?.length ?? 0) + (rightHand?.length ?? 0))
             }
+
+            const signModel = signModelRef.current
+            if (recognitionEnabledRef.current && signModel) {
+              const signFrames = signFramesRef.current
+              signFrames.push(extractSignFrame(result, signModel.preprocessing.pose_indices))
+              if (signFrames.length > signModel.preprocessing.frames) signFrames.shift()
+
+              if (signFrames.length === signModel.preprocessing.frames &&
+                  timestamp - lastPredictionAtRef.current >= predictionInterval) {
+                lastPredictionAtRef.current = timestamp
+                const features = extractModelFeatures(signFrames, signModel.preprocessing)
+                const classIndex = predictSign(features, signModel)
+                const gloss = classIndex === null ? null : signModel.glosses[classIndex]
+                if (!gloss) {
+                  candidateRef.current = { gloss: null, count: 0 }
+                  setPrediction(null)
+                } else {
+                  const candidate = candidateRef.current
+                  candidateRef.current = candidate.gloss === gloss
+                    ? { gloss, count: candidate.count + 1 }
+                    : { gloss, count: 1 }
+                  if (candidate.gloss !== gloss) setPrediction(null)
+                  if (candidateRef.current.count >= stablePredictionCount) {
+                    setPrediction(current => current?.gloss === gloss
+                      ? current : { gloss, translation: spanishGlosses[gloss] ?? gloss })
+                  }
+                }
+              }
+            }
           })
         } catch (inferenceError) {
           if (landmarkerRef.current !== landmarker) return
           landmarkerRef.current = null
           landmarker.close()
+          recognitionEnabledRef.current = false
+          signModelRef.current = null
           setDetectionStatus('error')
+          setRecognitionStatus('error')
+          setPrediction(null)
           setError(`Falló el análisis de la cámara: ${inferenceError.message}`)
           return
         }
@@ -225,8 +312,49 @@ export function SignLanguage() {
     }
   }
 
+  async function startRecognition() {
+    const requestId = ++recognitionRequestRef.current
+    setError('')
+    setRecognitionStatus('loading')
+    setPrediction(null)
+    try {
+      const response = await fetch(signModelPath)
+      if (!response.ok) throw new Error(`El servidor respondió ${response.status}.`)
+      const model = loadSignModel(await response.json())
+      if (!mounted.current || requestId !== recognitionRequestRef.current ||
+          !streamRef.current || !landmarkerRef.current) return
+      signModelRef.current = model
+      signFramesRef.current = []
+      candidateRef.current = { gloss: null, count: 0 }
+      lastPredictionAtRef.current = 0
+      recognitionEnabledRef.current = true
+      setRecognitionStatus('active')
+    } catch (recognitionError) {
+      if (!mounted.current || requestId !== recognitionRequestRef.current) return
+      setRecognitionStatus('error')
+      setError(`No se pudo iniciar el reconocimiento experimental: ${recognitionError.message}`)
+    }
+  }
+
+  function stopRecognition() {
+    recognitionRequestRef.current += 1
+    recognitionEnabledRef.current = false
+    signModelRef.current = null
+    signFramesRef.current = []
+    candidateRef.current = { gloss: null, count: 0 }
+    lastPredictionAtRef.current = 0
+    setRecognitionStatus('idle')
+    setPrediction(null)
+  }
+
   function stopCamera() {
     initializationRef.current += 1
+    recognitionRequestRef.current += 1
+    recognitionEnabledRef.current = false
+    signModelRef.current = null
+    signFramesRef.current = []
+    candidateRef.current = { gloss: null, count: 0 }
+    lastPredictionAtRef.current = 0
     if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current)
     animationFrameRef.current = null
     landmarkerRef.current?.close()
@@ -237,7 +365,9 @@ export function SignLanguage() {
     setVideoDimensions(null)
     setCameraStatus('idle')
     setDetectionStatus('idle')
+    setRecognitionStatus('idle')
     setDetectedPointCount(0)
+    setPrediction(null)
   }
 
   const cameraActive = cameraStatus === 'active'
@@ -256,6 +386,26 @@ export function SignLanguage() {
             <span aria-hidden="true" />
             {requesting ? 'Solicitando permiso' : cameraActive ? 'Cámara activa' : 'Cámara apagada'}
           </span>
+        </div>
+
+        <div className="lsp-camera-picker">
+          <label htmlFor="lsp-camera-select">Cámara de este dispositivo</label>
+          <select id="lsp-camera-select" value={selectedCameraId}
+            onChange={event => setSelectedCameraId(event.target.value)}
+            disabled={cameraActive || requesting || cameraDevices.length === 0}>
+            <option value="">Elige una cámara…</option>
+            {cameraDevices.map((device, index) => (
+              <option key={device.deviceId} value={device.deviceId}>
+                {formatCameraLabel(device, index)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="secondary-button lsp-refresh-cameras" onClick={refreshCameras}
+            disabled={requesting || cameraActive}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Actualizar cámaras
+          </button>
+          <p>Selecciona la cámara integrada de tu laptop. Si el navegador oculta los nombres, prueba una opción y revisa la vista previa antes de iniciar la detección.</p>
         </div>
 
         <div className={`lsp-video-frame${cameraActive ? ' has-video' : ''}`}
@@ -278,9 +428,10 @@ export function SignLanguage() {
 
         <div className="lsp-camera-actions">
           {!cameraActive ? (
-            <button type="button" className="main-button" onClick={startCamera} disabled={requesting}>
+            <button type="button" className="main-button" onClick={startCamera}
+              disabled={requesting || !selectedCameraId}>
               <Camera size={18} aria-hidden="true" />
-              {requesting ? 'Solicitando permiso…' : 'Activar cámara'}
+              {requesting ? 'Solicitando permiso…' : 'Activar cámara elegida'}
             </button>
           ) : (
             <button type="button" className="secondary-button" onClick={stopCamera}>
@@ -301,8 +452,30 @@ export function SignLanguage() {
             Detección activa · {detectedPointCount ? `${detectedPointCount} puntos visibles` : 'buscando landmarks…'}
           </p>
         )}
+        {detectionActive && recognitionStatus !== 'active' && (
+          <button type="button" className="main-button lsp-detection-button" onClick={startRecognition}
+            disabled={recognitionStatus === 'loading'}>
+            <Sparkles size={18} aria-hidden="true" />
+            {recognitionStatus === 'loading' ? 'Cargando modelo LSP…'
+              : recognitionStatus === 'error' ? 'Reintentar reconocimiento experimental'
+                : 'Probar reconocimiento experimental'}
+          </button>
+        )}
+        {recognitionStatus === 'active' && (
+          <>
+            <button type="button" className="secondary-button lsp-stop-recognition" onClick={stopRecognition}>
+              Detener prueba de reconocimiento
+            </button>
+            <section className="lsp-prediction" aria-live="polite" aria-label="Resultado experimental">
+              <span>Resultado experimental · glosa estimada</span>
+              <strong>{prediction?.translation ?? 'Sin resultado claro'}</strong>
+              {prediction && <p>Glosa: {prediction.gloss}</p>}
+            </section>
+          </>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <p className="lsp-privacy">El video y los puntos clave se procesan en el navegador. No se graban ni se envían; la primera detección descarga el modelo (13 MB) y recursos de MediaPipe.</p>
+        <p className="lsp-model-warning">La prueba puede omitir una seña o confundirla con otra. Vocabulario: bien, cómo, no, sí, tú, ver y yo.</p>
       </section>
 
       <section className="lsp-pipeline" aria-labelledby="lsp-pipeline-title">
@@ -314,12 +487,17 @@ export function SignLanguage() {
         </div>
         <ol className="lsp-stages">
           {stages.map(({ title, description }, index) => {
-            const complete = index === 0 ? cameraActive : index === 1 && detectionActive
+            const complete = index === 0 ? cameraActive : index === 1
+              ? detectionActive : index === 2 && recognitionStatus === 'active'
             const stageStatus = index === 0
               ? cameraActive ? 'Activo' : 'Listo'
               : index === 1
                 ? detectionActive ? 'Activo' : detectionStatus === 'loading' ? 'Cargando modelo' : 'Pendiente'
-                : index === 2 ? 'Piloto offline' : 'Pendiente de integrar'
+                : index === 2
+                  ? recognitionStatus === 'active' ? 'Prueba activa'
+                    : recognitionStatus === 'loading' ? 'Cargando modelo LSP'
+                      : 'Piloto experimental'
+                  : 'Pendiente de integrar'
             const Icon = index === 0 ? Camera : index === 1 ? ScanFace : index === 2 ? Sparkles : CircleHelp
             return (
               <li key={title} className={complete ? 'is-complete' : ''}>
@@ -335,7 +513,7 @@ export function SignLanguage() {
             )
           })}
         </ol>
-        <p className="lsp-next-step">Antes de conectar el piloto a la cámara, falta evaluar señas sin recortar, pausas, movimientos fuera del vocabulario y ampliar las muestras revisadas por personas usuarias de LSP.</p>
+        <p className="lsp-next-step">Siguiente paso: evaluar esta prueba con señas sin recortar, pausas, movimientos fuera del vocabulario y nuevas muestras revisadas por personas usuarias de LSP.</p>
       </section>
 
       <section className="lsp-datasets" aria-labelledby="lsp-datasets-title">

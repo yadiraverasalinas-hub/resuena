@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import csv
+import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -165,7 +166,7 @@ def recording_key(name):
     return re.sub(r"[^\w]+", "_", name).strip("_")
 
 
-def load_dgi(folder, glosses):
+def load_dgi(folder, glosses, include_unknown=False):
     labels = {normalized_label(label): label for label in glosses}
     with (folder / "recordings.tab").open(encoding="utf-8-sig", newline="") as table:
         participants = {}
@@ -190,11 +191,12 @@ def load_dgi(folder, glosses):
                 lines = block.splitlines()
                 if len(lines) >= 3 and "-->" in lines[1]:
                     label = normalized_label(" ".join(lines[2:]))
-                    if label in labels:
+                    if label in labels or include_unknown:
                         annotations[recording_key(path.stem), label] += 1
 
     clips = Counter()
     examples = []
+    unknown = []
     with tarfile.open(folder / "Keypoints.tar") as archive:
         for member in archive:
             path = PurePosixPath(member.name)
@@ -202,45 +204,160 @@ def load_dgi(folder, glosses):
                 continue
             stem, separator, instance = path.stem.rpartition("_")
             label = normalized_label(stem)
-            if not separator or not instance.isdecimal() or label not in labels:
+            if not separator or not instance.isdecimal():
                 continue
             recording = path.parent.name
+            is_known = label in labels
+            if not is_known:
+                # Sample actual annotated signs outside the vocabulary, with
+                # reproducible selection independent of archive member order.
+                if not include_unknown or not annotations[recording, label] or not label.isalpha():
+                    continue
+                if hashlib.sha256(path.as_posix().encode()).digest()[0] >= 32:
+                    continue
             if recording not in recordings:
                 raise ValueError(f"DGI156 recording missing participant metadata: {recording}")
-            clips[recording, label] += 1
+            if is_known:
+                clips[recording, label] += 1
             features = read_features(archive, member)
             if features is not None:
-                examples.append((features, labels[label], f"dgi-{recordings[recording]:02d}"))
+                group = f"dgi-{recordings[recording]:02d}"
+                if is_known:
+                    examples.append((features, labels[label], group))
+                else:
+                    unknown.append((features, group))
     if clips - annotations:
         raise ValueError("DGI156 has more clips than matching annotations for a recording and gloss")
     return examples, {
         "recordings": len(recordings),
         "participants": len(participants),
-        "matching_annotations": sum(annotations.values()),
+        "matching_annotations": sum(count for (_, label), count in annotations.items() if label in labels),
         "matching_clips": sum(clips.values()),
         "usable_clips": len(examples),
-    }
+    }, unknown
 
 
-def fit(x, y, class_count):
+def fit(x, y, class_count, regularization=25, balance_power=1):
     center = x.mean(axis=0)
     scale = np.maximum(x.std(axis=0), 0.1)
     normalized = (x - center) / scale
     targets = np.eye(class_count)[y]
     counts = np.bincount(y, minlength=class_count)
-    sample_weights = np.sqrt(len(y) / (class_count * counts[y]))
+    balance = 1 / counts[y] ** balance_power
+    sample_weights = np.sqrt(balance / balance.mean())
     target_center = np.average(targets, axis=0, weights=sample_weights ** 2)
     feature_center = np.average(normalized, axis=0, weights=sample_weights ** 2)
     weighted = (normalized - feature_center) * sample_weights[:, None]
-    dual = weighted @ weighted.T + np.eye(len(y)) * 25.0
+    dual = weighted @ weighted.T + np.eye(len(y)) * regularization
     weights = weighted.T @ np.linalg.solve(dual, (targets - target_center) * sample_weights[:, None])
     bias = target_center - feature_center @ weights
     return center, scale, weights, bias
 
 
-def predict(x, model):
+def score(x, model):
     center, scale, weights, bias = model
-    return np.argmax(((x - center) / scale) @ weights + bias, axis=1)
+    return ((x - center) / scale) @ weights + bias
+
+
+def predict(x, model):
+    return np.argmax(score(x, model), axis=1)
+
+
+def hand_shape_features(x):
+    frames = x.reshape(-1, FRAMES, POINT_COUNT, 3)
+    shapes = []
+    for start in (len(POSE_POINTS), len(POSE_POINTS) + 21):
+        hand = frames[:, :, start:start + 21]
+        wrist = hand[:, :, :1]
+        relative = (hand[..., :2] - wrist[..., :2]) * hand[..., 2:] * wrist[..., 2:]
+        palm = np.linalg.norm(relative[:, :, 9], axis=-1)
+        shapes.append(np.clip(relative / np.maximum(palm[..., None, None], 0.035), -3, 3))
+    enriched = np.concatenate([x.reshape(-1, FRAMES, POINT_COUNT * 3),
+                               *(shape.reshape(-1, FRAMES, 42) for shape in shapes)], axis=2)
+    return enriched.reshape(len(x), 3, FRAMES // 3, -1).mean(axis=2).reshape(len(x), -1)
+
+
+def margins(scores):
+    top = np.sort(scores, axis=1)[:, -2:]
+    return top[:, 1] - top[:, 0]
+
+
+def evaluate_enhanced(aec, dgi, unknown, glosses):
+    if not unknown:
+        raise ValueError("No annotated out-of-vocabulary clips for rejection calibration")
+    features, labels, groups = zip(*(aec + dgi))
+    unknown_features, unknown_groups = zip(*unknown)
+    x = hand_shape_features(np.asarray(features))
+    outside = hand_shape_features(np.asarray(unknown_features))
+    y = np.asarray([glosses.index(label) for label in labels])
+    groups = np.asarray(groups)
+    unknown_groups = np.asarray(unknown_groups)
+    aec_slice = np.arange(len(aec) + len(dgi)) < len(aec)
+    dgi_groups = np.unique(np.concatenate([groups[~aec_slice], unknown_groups]))
+
+    def train_subset(training):
+        return fit(x[training], y[training], len(glosses), regularization=35, balance_power=0.5)
+
+    def calibrate(eligible):
+        # Score unknown signs only with classifiers that never saw their
+        # participant. The outer test participant is absent from all four folds.
+        calibration = []
+        for fold in range(4):
+            held_out = eligible[fold::4]
+            test = np.isin(unknown_groups, held_out)
+            if test.any():
+                training = aec_slice | np.isin(groups, np.setdiff1d(eligible, held_out))
+                calibration.extend(margins(score(outside[test], train_subset(training))))
+        if not calibration:
+            raise ValueError("Cannot calibrate rejection without grouped unknown clips")
+        return float(np.quantile(calibration, 0.8, method="higher"))
+
+    predictions = np.empty(len(y), dtype=int)
+    accepted = np.zeros(len(y), dtype=bool)
+    unknown_accepted = 0
+    for group in dgi_groups:
+        test = groups == group
+        unknown_test = unknown_groups == group
+        model = train_subset(~test)
+        threshold = calibrate(dgi_groups[dgi_groups != group])
+        scores = score(x[test], model)
+        predictions[test] = scores.argmax(axis=1)
+        accepted[test] = margins(scores) > threshold
+        unknown_accepted += int(np.count_nonzero(margins(score(outside[unknown_test], model)) > threshold))
+    accepted_count = int(accepted.sum())
+    correct = int(np.count_nonzero(y[accepted] == predictions[accepted]))
+    return train_subset(np.ones(len(y), dtype=bool)), calibrate(dgi_groups), {
+        "closed_set": metrics(y[~aec_slice], predictions[~aec_slice], glosses),
+        "rejection": {
+            "known_samples": len(dgi),
+            "known_accepted": accepted_count,
+            "known_accepted_correct": correct,
+            "accuracy_when_accepted": correct / accepted_count if accepted_count else None,
+            "unknown_samples": len(unknown),
+            "unknown_accepted": unknown_accepted,
+        },
+    }
+
+
+def load_dictionary_clips(path, glosses):
+    clips = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(clips, dict):
+        raise ValueError("Expected dictionary clips indexed by gloss")
+    examples = []
+    rejected = []
+    for label, frames in clips.items():
+        if label not in glosses:
+            raise ValueError(f"Dictionary gloss outside the selected vocabulary: {label}")
+        if not isinstance(frames, list) or len(frames) < 2:
+            raise ValueError(f"Expected at least two frames for dictionary gloss {label}")
+        features = temporal_features(frames)
+        if features is None:
+            rejected.append(label)
+            continue
+        examples.append((features, label, "pucp-dictionary"))
+    if not examples:
+        raise ValueError("No usable dictionary clips")
+    return examples, rejected
 
 
 def metrics(expected, predicted, glosses):
@@ -330,28 +447,53 @@ def main():
     parser.add_argument("--keypoints", type=Path, default=Path("datasets/XXXX_LSP_peru1235_keypoints.rar"))
     parser.add_argument("--output", type=Path, help="Output folder for model.json and report.json")
     parser.add_argument("--dgi", type=Path, help="Folder containing PUCP-DGI156 TAR files and recordings.tab")
+    parser.add_argument("--enhanced", action="store_true", help="Add pooled hand-shape features and rejection")
+    parser.add_argument("--dictionary", type=Path, help="Locally extracted PUCP dictionary clips for research")
     parser.add_argument("--glosses", nargs="+", default=GLOSSES)
     args = parser.parse_args()
     glosses = tuple(args.glosses)
     if len(set(glosses)) != len(glosses) or len(glosses) < 2:
         parser.error("Specify at least two distinct glosses")
+    if args.enhanced and not args.dgi:
+        parser.error("--enhanced requires --dgi for grouped evaluation")
+    if args.dictionary and not args.enhanced:
+        parser.error("--dictionary requires --enhanced for comparison")
+    threshold = None
     try:
         examples, inventory = load_examples(args.index, args.keypoints, set(glosses))
         model, report = train(examples, glosses)
         dataset = "PeruSIL Aprendo En Casa 2020"
         if args.dgi:
-            dgi, dgi_inventory = load_dgi(args.dgi, glosses)
+            dgi, dgi_inventory, unknown = load_dgi(args.dgi, glosses, args.enhanced)
             model, dgi_report = evaluate_dgi(examples, dgi, glosses)
             report["dgi"] = {"inventory": dgi_inventory, **dgi_report}
             dataset += " + PUCP-DGI156"
+            if args.enhanced:
+                model, threshold, report["enhanced"] = evaluate_enhanced(examples, dgi, unknown, glosses)
+            if args.dictionary:
+                extra, rejected = load_dictionary_clips(args.dictionary, glosses)
+                model, threshold, experiment = evaluate_enhanced(examples + extra, dgi, unknown, glosses)
+                report["dictionary_experiment"] = {
+                    "accepted_glosses": [label for _, label, _ in extra],
+                    "unusable_glosses": rejected,
+                    **experiment,
+                }
+                dataset += " + PUCP dictionary test clips (research only)"
     except (OSError, KeyError, ValueError, RuntimeError, tarfile.TarError) as error:
         parser.exit(1, f"{error}\n")
 
-    output = args.output or Path("datasets/lsp-pilot" if args.dgi else "datasets/lsp-baseline")
+    default_folder = "lsp-baseline"
+    if args.dgi:
+        default_folder = "lsp-pilot"
+    if args.enhanced:
+        default_folder = "lsp-enhanced"
+    if args.dictionary:
+        default_folder = "lsp-dictionary-experiment"
+    output = args.output or Path("datasets") / default_folder
     output.mkdir(parents=True, exist_ok=True)
     center, scale, weights, bias = model
     save_json(output / "model.json", {
-        "version": 1,
+        "version": 2 if args.enhanced else 1,
         "dataset": dataset,
         "type": "multiclass_ridge",
         "glosses": glosses,
@@ -367,6 +509,7 @@ def main():
         "scale": scale.tolist(),
         "weights": weights.tolist(),
         "bias": bias.tolist(),
+        **({"minimum_margin": threshold} if args.enhanced else {}),
     })
     save_json(output / "report.json", {"glosses": glosses, "inventory": inventory, **report})
     summary = report["aggregate"]
@@ -374,6 +517,12 @@ def main():
     if args.dgi:
         summary = report["dgi"]["aec_plus_dgi"]
         print(f"DGI156: {summary['samples']} clips | accuracy {summary['accuracy']:.1%} | macro F1 {summary['macro_f1']:.3f}")
+    if args.enhanced:
+        summary = report["enhanced"]["closed_set"]
+        print(f"Enhanced: {summary['samples']} clips | accuracy {summary['accuracy']:.1%} | macro F1 {summary['macro_f1']:.3f}")
+    if args.dictionary:
+        summary = report["dictionary_experiment"]["closed_set"]
+        print(f"Dictionary experiment: {summary['samples']} clips | accuracy {summary['accuracy']:.1%} | macro F1 {summary['macro_f1']:.3f}")
     print(f"Model and report: {output}")
 
 

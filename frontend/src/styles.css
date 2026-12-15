@@ -459,6 +459,11 @@ a { color: inherit; }
 .lsp-camera-state > span { width: 8px; height: 8px; border-radius: 50%; background: #89938b; }
 .lsp-camera-state.is-active { color: var(--pine); }
 .lsp-camera-state.is-active > span { background: #267c51; }
+.lsp-camera-picker { display: grid; gap: 7px; margin-bottom: 13px; }
+.lsp-camera-picker label { font-size: .85rem; font-weight: 700; }
+.lsp-camera-picker select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #8c9e91; border-radius: 5px; color: var(--text); background: #fdfdf9; font: inherit; }
+.lsp-camera-picker p { color: var(--muted); font-size: .81rem; }
+.lsp-refresh-cameras { display: inline-flex; align-items: center; justify-self: start; gap: 7px; }
 .lsp-video-frame { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; display: grid; place-items: center; border: 1px solid #cbd5c9; border-radius: 9px; color: var(--muted); background: #e9eee7; }
 .lsp-video-frame video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .lsp-landmark-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -471,6 +476,11 @@ a { color: inherit; }
 .lsp-camera-actions .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .lsp-detection-button { width: 100%; margin-top: 8px; }
 .lsp-detection-status { margin-top: 10px; color: var(--pine); font-size: .88rem; font-weight: 650; }
+.lsp-stop-recognition { width: 100%; margin-top: 8px; }
+.lsp-prediction { display: grid; gap: 4px; margin-top: 12px; padding: 14px; border-left: 4px solid #936d25; border-radius: 0 6px 6px 0; background: #f4eddb; }
+.lsp-prediction > span, .lsp-prediction p { color: #694c15; font-size: .82rem; }
+.lsp-prediction strong { font-size: 1.35rem; line-height: 1.2; }
+.lsp-model-warning { margin-top: 8px; padding: 10px 12px; border-left: 3px solid #936d25; color: #694c15; background: #f4eddb; font-size: .82rem; }
 .lsp-privacy, .lsp-next-step { margin-top: 10px; color: var(--muted); font-size: .84rem; }
 .lsp-stages { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .lsp-stages li { display: grid; grid-template-columns: 35px minmax(0, 1fr); gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); }
