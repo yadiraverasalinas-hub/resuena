@@ -6,7 +6,9 @@ La sección **Conocimiento LSP** permite activar una vista previa de la cámara 
 
 La primera detección descarga el modelo Holistic de aproximadamente 13 MB y los recursos WebAssembly desde Google y jsDelivr; requiere conexión a internet. Los fotogramas se procesan en el navegador, a un máximo aproximado de 10 por segundo, y el overlay muestra rostro, pose y manos. El navegador debe soportar cámara y WebGL para el delegate GPU utilizado.
 
-La detección de landmarks no reconoce ni traduce señas. El modelo temporal LSP y el motor de traducción todavía no están integrados. La interfaz mantiene esas etapas como pendientes para no presentar una predicción simulada como resultado real.
+La detección de landmarks no reconoce ni traduce señas. Hay un clasificador piloto offline de siete glosas, pero aún no está integrado a la cámara: su exactitud en DGI156 es 43,1 % y no es suficiente para mostrar predicciones en vivo. El motor de traducción tampoco está integrado.
+
+La vista frontal se refleja para que se sienta como un espejo. MediaPipe recibe el fotograma original sin reflejar; el overlay transforma sus coordenadas una sola vez para alinearlas con la vista reflejada. El contenedor adopta la proporción real del video para evitar desalineación por recorte en cámaras de laptop.
 
 ## Datasets LSP identificados
 

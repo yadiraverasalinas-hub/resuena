@@ -8,7 +8,7 @@ const inferenceInterval = 100
 const stages = [
   { title: 'Cámara en vivo', description: 'Captura de video en este dispositivo.' },
   { title: 'Detección corporal y facial', description: 'Manos, rostro, articulaciones y orientación con MediaPipe Holistic.' },
-  { title: 'Reconocimiento temporal', description: 'Un modelo entrenado analizará secuencias de señas LSP.' },
+  { title: 'Reconocimiento temporal', description: 'Hay un piloto offline de siete glosas; su 43,1 % de acierto no basta para usarlo en vivo.' },
   { title: 'Traducción', description: 'La seña reconocida se expresará en español.' },
 ]
 
@@ -65,6 +65,7 @@ export function SignLanguage() {
   const [detectedPointCount, setDetectedPointCount] = useState(0)
   const [error, setError] = useState('')
   const [stream, setStream] = useState(null)
+  const [videoDimensions, setVideoDimensions] = useState(null)
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const streamRef = useRef(null)
@@ -108,6 +109,7 @@ export function SignLanguage() {
         nextStream.getTracks().forEach(track => track.stop())
         return
       }
+      setVideoDimensions(null)
       streamRef.current = nextStream
       setStream(nextStream)
       setCameraStatus('active')
@@ -232,6 +234,7 @@ export function SignLanguage() {
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
     setStream(null)
+    setVideoDimensions(null)
     setCameraStatus('idle')
     setDetectionStatus('idle')
     setDetectedPointCount(0)
@@ -255,9 +258,14 @@ export function SignLanguage() {
           </span>
         </div>
 
-        <div className={`lsp-video-frame${cameraActive ? ' has-video' : ''}`}>
+        <div className={`lsp-video-frame${cameraActive ? ' has-video' : ''}`}
+          style={cameraActive && videoDimensions ? { aspectRatio: videoDimensions.width / videoDimensions.height } : undefined}>
           {cameraActive ? (
-            <video ref={videoRef} autoPlay muted playsInline aria-label="Vista previa de la cámara frontal" />
+            <video ref={videoRef} autoPlay muted playsInline aria-label="Vista previa de la cámara frontal"
+              onLoadedMetadata={event => setVideoDimensions({
+                width: event.currentTarget.videoWidth,
+                height: event.currentTarget.videoHeight,
+              })} />
           ) : (
             <div className="lsp-video-placeholder">
               <Camera size={32} strokeWidth={1.6} aria-hidden="true" />
@@ -311,7 +319,7 @@ export function SignLanguage() {
               ? cameraActive ? 'Activo' : 'Listo'
               : index === 1
                 ? detectionActive ? 'Activo' : detectionStatus === 'loading' ? 'Cargando modelo' : 'Pendiente'
-                : 'Pendiente de integrar'
+                : index === 2 ? 'Piloto offline' : 'Pendiente de integrar'
             const Icon = index === 0 ? Camera : index === 1 ? ScanFace : index === 2 ? Sparkles : CircleHelp
             return (
               <li key={title} className={complete ? 'is-complete' : ''}>
@@ -327,7 +335,7 @@ export function SignLanguage() {
             )
           })}
         </ol>
-        <p className="lsp-next-step">La detección de puntos clave funciona en el dispositivo. El reconocimiento de señas aisladas está en evaluación con clips grabados.</p>
+        <p className="lsp-next-step">Antes de conectar el piloto a la cámara, falta evaluar señas sin recortar, pausas, movimientos fuera del vocabulario y ampliar las muestras revisadas por personas usuarias de LSP.</p>
       </section>
 
       <section className="lsp-datasets" aria-labelledby="lsp-datasets-title">
