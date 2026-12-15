@@ -2,18 +2,16 @@
 
 **Que cada sonido importante llegue a ti.**
 
-Resuena convierte sonidos del entorno en alertas visuales. Su nombre viene de «resonar» y expresa dos ideas: que el sonido pueda llegar a ti aunque no lo escuches y que el proyecto tenga eco en la comunidad. MVP para DevFest Lima 2026.
+Resuena facilita conversaciones entre personas sordas y oyentes, y ofrece herramientas para quienes se comunican sin habla oral. También convierte sonidos del entorno en alertas visuales y ofrece una primera lección de Lengua de Señas Peruana. El proyecto comenzó como un MVP para DevFest Lima 2026.
 
 Clasifica alarmas de emergencia, timbres, bocinas, voces, golpes fuertes y sonidos ambientales. La detección puede fallar. Mantén activas tus alertas habituales.
 
 ## Estado actual
 
-- **Inicio:** escucha con cuatro niveles de prioridad y contexto probable cuando hay indicios. El modo atención mantiene las alertas normales, altas y críticas pendientes hasta pulsar **Entendido**.
-- **Historial:** hora, origen, tipo, prioridad y duración estimada por fragmento. Incluye filtros de periodo y origen y un resumen de las detecciones guardadas.
-- **Configuración:** selección de sonidos, accesos rápidos **Todos los sonidos** y **Solo esenciales**, y controles para aviso visual, persistencia, pantalla completa y vibración.
-- **Transcripción:** sesión separada con micrófono. Agrupa voces distinguibles dentro de cada fragmento y muestra el texto en la pestaña actual.
-- **Conocimiento LSP:** selección explícita de cámara, detección local con MediaPipe Holistic y reconocimiento experimental de siete glosas. El piloto puede dejar la glosa en blanco cuando la predicción es ambigua. Consulta [la evaluación y la preparación de datos](docs/lsp.md).
-- **Interfaz móvil:** navegación por secciones y pantalla de cuenta independiente, con controles táctiles; puede abrirse en computadora para desarrollo y pruebas.
+- **Conversar.** Escribe o elige una frase rápida y muéstrala en grande. También puedes leerla en voz alta si tu navegador admite síntesis de voz. **Leer lo que dicen** abre una sesión de transcripción con micrófono.
+- **Sonidos.** Escucha con cuatro niveles de prioridad y contexto probable cuando hay indicios. El modo atención mantiene las alertas normales, altas y críticas pendientes hasta pulsar **Entendido**. El historial se abre desde esta sección.
+- **Aprender LSP.** Practica saludos con un video de la PUCP y guarda tu avance en el navegador. La cámara experimental con MediaPipe Holistic está en una pantalla propia. Consulta [la evaluación y la preparación de datos](docs/lsp.md).
+- **Ajustes.** Elige sonidos y avisos. Incluye accesos rápidos **Todos los sonidos** y **Solo esenciales**, persistencia, pantalla completa, vibración y acceso a la cuenta.
 - **Pendiente de validar con el proveedor y un dispositivo físico:** clasificación y transcripción con una clave real, muestras consentidas y vibración en un equipo compatible.
 
 ## Ejecutar en la computadora de cada integrante
@@ -31,7 +29,7 @@ npm run dev
 
 Si ya tienes el proyecto, abre la terminal en la carpeta que contiene `package.json` y empieza con `npm ci`. Si PowerShell bloquea `npm.ps1`, usa `npm.cmd ci` y `npm.cmd run dev`.
 
-Mantén abierta la terminal y abre [Resuena en localhost](http://localhost:5173) en esa misma computadora. Deja seleccionado **Modo prueba** y pulsa **Activar escucha**. La primera alerta aparece en aproximadamente un segundo. El modo prueba funciona con el frontend solo, sin micrófono ni clave. Cada computadora tiene su propio servidor local y cada navegador guarda su propio historial.
+Mantén abierta la terminal y abre [Resuena en localhost](http://localhost:5173/resuena/) en esa misma computadora. Puedes empezar en **Conversar** sin micrófono ni cuenta. Para probar una alerta, abre **Sonidos**, deja seleccionado **Modo prueba** y pulsa **Activar escucha**. La primera alerta aparece en aproximadamente un segundo. Cada computadora tiene su propio servidor local y cada navegador guarda su historial.
 
 Si la página no abre, revisa que Vite siga en ejecución y que el puerto 5173 esté libre. Para detener el servidor, pulsa `Ctrl+C` en su terminal.
 
@@ -45,11 +43,12 @@ Si la página no abre, revisa que Vite siga en ejecución y que el puerto 5173 e
 
 ### Ensayar la demostración
 
-1. En **Inicio**, activa **Modo atención** y pulsa **Activar escucha** con **Modo prueba** seleccionado. Espera el timbre simulado y deja la alerta pendiente.
-2. Abre **Historial**. Verifica que la alerta sigue pendiente y que aparece en el resumen. Pulsa **Entendido**.
-3. Abre **Configuración** y prueba **Solo esenciales** o **Aviso a pantalla completa**. Si minimizas el aviso, puedes revisarlo desde la sección **Por revisar**.
+1. En **Conversar**, elige una frase rápida, pulsa **Mostrar en grande** y vuelve al editor.
+2. En **Sonidos**, activa **Modo atención** y pulsa **Activar escucha** con **Modo prueba** seleccionado. Espera el timbre simulado y deja la alerta pendiente.
+3. Abre **Historial de sonidos**. Verifica que la alerta sigue pendiente y que aparece en el resumen. Pulsa **Entendido**.
+4. Abre **Ajustes** y prueba **Solo esenciales** o **Aviso a pantalla completa**. Si minimizas el aviso, puedes revisarlo desde la sección **Por revisar**.
 
-Para probar **Transcripción**, detén la escucha, abre su pantalla e inicia la sesión con permiso de las personas presentes. Requiere backend y clave. Los números de voz corresponden a cada fragmento y pueden cambiar en el siguiente. El texto se mantiene en memoria durante la sesión de la pestaña. El navegador puede limitar la captura si se suspende la pestaña o se bloquea la pantalla.
+Para probar la transcripción, detén la escucha, abre **Conversar** y pulsa **Iniciar transcripción** con permiso de las personas presentes. Requiere backend y clave. Los números de voz corresponden a cada fragmento y pueden cambiar en el siguiente. El texto se mantiene en memoria durante la sesión de la pestaña. El navegador puede limitar la captura si se suspende la pestaña o se bloquea la pantalla.
 
 Para ejecutar la compilación con Express en un solo proceso:
 

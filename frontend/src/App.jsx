@@ -1,4 +1,4 @@
-import { AudioLines, Bell, Captions, Clock3, Hand, Info, Mic, MicOff, Play, Settings2, Square, UserRound } from 'lucide-react'
+import { ArrowLeft, AudioLines, Bell, ChevronRight, Clock3, Hand, MessageCircle, Mic, MicOff, Play, Settings2, Square, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import catalog from '../../shared/sound-types.json'
 import { AttentionDialog } from './components/AttentionDialog.jsx'
@@ -7,6 +7,8 @@ import { History } from './components/History.jsx'
 import { Preferences } from './components/Preferences.jsx'
 import { Account } from './components/Account.jsx'
 import { SignLanguage } from './components/SignLanguage.jsx'
+import { Conversation } from './components/Conversation.jsx'
+import { LearnLsp } from './components/LearnLsp.jsx'
 import { restoreDetection } from './audio/detections.js'
 import { useListening } from './audio/useListening.js'
 import { onAuthStateChanged } from 'firebase/auth'
@@ -18,8 +20,17 @@ const storageKey = 'ecosena-history-v1'
 const maxHistory = 100
 const preferenceKey = 'resuena-preferences-v1'
 const defaults = { categories: Object.keys(catalog), attention: false, persistent: false, fullscreen: false, visual: true, vibrate: true }
-const pages = { inicio: 'Inicio', lsp: 'Conocimiento LSP', historial: 'Historial', transcripcion: 'Transcripción', configuracion: 'Configuración', cuenta: 'Cuenta' }
-const pageIcons = { inicio: AudioLines, lsp: Hand, historial: Clock3, transcripcion: Captions, configuracion: Settings2 }
+const lessonKey = 'resuena-lsp-saludos-v1'
+const pages = {
+  conversar: { title: 'Conversar', description: 'Escribe para hacerte entender o lee lo que dice la otra persona.', icon: MessageCircle },
+  sonidos: { title: 'Sonidos', description: 'Recibe avisos visuales de los sonidos que detecte Resuena.', icon: Bell },
+  aprender: { title: 'Aprender LSP', description: 'Da tus primeros pasos en Lengua de Señas Peruana.', icon: Hand },
+  ajustes: { title: 'Ajustes', description: 'Elige qué sonidos detectar y cómo recibir los avisos.', icon: Settings2 },
+  historial: { title: 'Historial de sonidos', description: 'Consulta tus alertas recientes.', parent: 'sonidos' },
+  'practica-lsp': { title: 'Cámara experimental', description: 'Prueba el reconocimiento de señas aisladas con tu cámara o un video.', parent: 'aprender' },
+  cuenta: { title: 'Tu cuenta', description: 'Administra tu acceso y el historial de tu cuenta.', parent: 'ajustes' },
+}
+const previousRoutes = { inicio: 'sonidos', lsp: 'practica-lsp', configuracion: 'ajustes', transcripcion: 'conversar' }
 const priorityOrder = { critical: 0, high: 1, normal: 2, info: 3 }
 
 const sourceOptions = [
@@ -70,7 +81,8 @@ function useSave(key, value) {
 
 function currentPage() {
   const hash = window.location.hash.slice(1)
-  return Object.hasOwn(pages, hash) ? hash : 'inicio'
+  if (Object.hasOwn(pages, hash)) return hash
+  return Object.hasOwn(previousRoutes, hash) ? previousRoutes[hash] : 'conversar'
 }
 
 export default function App() {
@@ -93,10 +105,14 @@ function Resuena({ user }) {
   const [minimized, setMinimized] = useState(null)
   const [transcript, setTranscript] = useState([])
   const [transcriptGap, setTranscriptGap] = useState(false)
+  const [message, setMessage] = useState('')
+  const [lessonPracticed, setLessonPracticed] = useState(() => readStored(lessonKey) === true)
   const lastDetection = useRef(null)
   const heading = useRef(null)
+  const focusAfterNavigation = useRef(false)
   useSave(historyKey, history)
   useSave(preferenceKey, preferences)
+  useSave(lessonKey, lessonPracticed)
   useEffect(() => {
     if (user && page === 'historial') {
       return watchCloudHistory(user.uid, setCloudHistory, () => setCloudError('No se pudo cargar el historial de la cuenta.'))
@@ -104,12 +120,24 @@ function Resuena({ user }) {
   }, [user, page])
   useEffect(() => {
     function navigate() {
-      setPage(currentPage())
-      heading.current?.focus()
+      const nextPage = currentPage()
+      if (nextPage === page) heading.current?.focus()
+      else {
+        focusAfterNavigation.current = true
+        setPage(nextPage)
+      }
     }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  }, [page])
+  useEffect(() => {
+    if (window.location.hash === '#transcripcion') {
+      document.getElementById('transcription-heading')?.focus()
+    } else if (focusAfterNavigation.current) {
+      heading.current?.focus()
+    }
+    focusAfterNavigation.current = false
+  }, [page])
 
   const { status, sessionMode, error, clearError, start, stop } = useListening({
     soundTypes: preferences.categories,
@@ -163,7 +191,8 @@ function Resuena({ user }) {
   const pendingAlerts = history.filter(item => item.pending === true).reverse()
     .sort((first, second) => priorityOrder[first.priority] - priorityOrder[second.priority])
   const pendingAlert = pendingAlerts[0]
-  const pageTitle = page === 'inicio' ? 'Escucha del entorno' : page === 'cuenta' ? 'Tu cuenta' : pages[page]
+  const { title: pageTitle, description: pageDescription, parent } = pages[page]
+  const activeTab = parent ?? page
 
   function setPreference(key, value) {
     setPreferences(current => ({ ...current, [key]: value }))
@@ -210,20 +239,17 @@ function Resuena({ user }) {
     <>
       <header className="site-header">
         <div className="shell header-row">
-          <a className="brand" href="#inicio" aria-label="Resuena, inicio">
-            <span className="brand-icon"><AudioLines size={21} aria-hidden="true" /></span>
+          <a className="brand" href="#conversar" aria-label="Resuena, inicio">
+            <span className="brand-icon"><AudioLines size={23} aria-hidden="true" /></span>
             <span>Resuena</span>
           </a>
           <nav className="site-nav" aria-label="Navegación principal">
-            {Object.entries(pages).filter(([id]) => id !== 'cuenta').map(([id, label]) => {
-              const Icon = pageIcons[id]
-              return (
-                <a key={id} href={`#${id}`} aria-current={id === page ? 'page' : undefined}>
+            {Object.entries(pages).filter(([, item]) => item.icon).map(([id, { icon: Icon, title }]) => (
+                <a key={id} href={`#${id}`} aria-current={id === activeTab ? (parent ? 'location' : 'page') : undefined}>
                   <Icon size={18} aria-hidden="true" />
-                  <span>{id === 'configuracion' ? 'Ajustes' : id === 'lsp' ? 'LSP' : label}</span>
+                  <span>{title}</span>
                 </a>
-              )
-            })}
+            ))}
           </nav>
           <a className="account-link" href="#cuenta" aria-current={page === 'cuenta' ? 'page' : undefined}>
             <UserRound size={18} aria-hidden="true" />
@@ -232,15 +258,11 @@ function Resuena({ user }) {
         </div>
       </header>
 
-      <main className="shell layout">
+      <main className={`shell layout page-${page}`}>
+        {parent && <a className="back-link" href={`#${parent}`}><ArrowLeft size={16} aria-hidden="true" /> {pages[parent].title}</a>}
         <div className="intro">
           <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>
-          {page === 'inicio' && <p>Que cada sonido importante llegue a ti.</p>}
-          {page === 'lsp' && <p>Explora el camino hacia el reconocimiento y la traducción de señas.</p>}
-          {page === 'historial' && <p>Consulta las alertas recientes y revisa lo que ocurrió.</p>}
-          {page === 'transcripcion' && <p>Convierte conversaciones consentidas en texto.</p>}
-          {page === 'configuracion' && <p>Personaliza qué sonidos detectar y cómo recibir avisos.</p>}
-          {page === 'cuenta' && <p>Administra tu acceso y el historial de tu cuenta.</p>}
+          <p>{pageDescription}</p>
         </div>
         {page === 'cuenta' && auth && <Account user={user} onSignOut={stop} />}
         {page === 'cuenta' && !auth && (
@@ -249,9 +271,12 @@ function Resuena({ user }) {
             <p>Falta configurar Firebase para habilitar el inicio de sesión en esta instalación.</p>
           </section>
         )}
-        {accountMessage && <p className="settings-description" role="status">{accountMessage}</p>}
+        {accountMessage && <div className="session-strip" role="status">
+          <span>{accountMessage}</span>
+          {!user && page !== 'cuenta' && <a href="#cuenta">Ir a tu cuenta</a>}
+        </div>}
 
-        {running && (transcribing ? page !== 'transcripcion' : page !== 'inicio') && (
+        {running && (transcribing ? page !== 'conversar' : page !== 'sonidos') && (
           <div className="session-strip" role="status">
             <span>{transcribing ? 'Sesión de transcripción en curso' : demo ? 'Simulación en curso' : 'Sesión de escucha en curso'}</span>
             <button className="secondary-button" onClick={stop}>Detener sesión</button>
@@ -271,7 +296,7 @@ function Resuena({ user }) {
           </section>
         )}
 
-        {page === 'inicio' && (
+        {page === 'sonidos' && (
           <div className="dashboard">
             <div className="primary">
             <section className={`monitor${active ? ' is-listening' : ''}`} aria-labelledby="monitor-heading">
@@ -304,7 +329,7 @@ function Resuena({ user }) {
                 </button>
               </div>
             </section>
-            {!preferences.categories.length && <p className="settings-description">Selecciona sonidos en <a href="#configuracion">Configuración</a> para escuchar.</p>}
+            {!preferences.categories.length && <p className="settings-description">Selecciona sonidos en <a href="#ajustes">Ajustes</a> para escuchar.</p>}
             {preferences.visual && !(pendingAlert && latest?.id === pendingAlert.id) && <section className="alert-panel" aria-labelledby="alert-heading">
               <h2 id="alert-heading">Alerta actual</h2>
               <div className="current-alert" role="status" aria-atomic="true">
@@ -321,12 +346,19 @@ function Resuena({ user }) {
             </section>}
             </div>
             <aside className="history-panel" aria-labelledby="attention-heading">
+              <a className="feature-link" href="#historial">
+                <span className="tool-icon tool-icon-write"><Clock3 size={22} aria-hidden="true" /></span>
+                <span><strong>Historial de sonidos</strong><small>Revisa las detecciones guardadas.</small></span>
+                <ChevronRight size={19} aria-hidden="true" />
+              </a>
               <h2 id="attention-heading">Modo atención</h2>
               <p className="history-note">Las alertas críticas, altas y normales quedan pendientes hasta que las revises. La escucha continúa al cambiar de pantalla.</p>
               <label className="setting-row attention-toggle">
                 <span>Activar modo atención</span>
                 <input type="checkbox" checked={preferences.attention} onChange={event => setPreference('attention', event.target.checked)} />
               </label>
+              <p className="sound-notice">La detección puede fallar o detenerse si bloqueas la pantalla. Mantén tus alertas habituales para emergencias.</p>
+              <a className="back-link" href="#ajustes"><Settings2 size={17} aria-hidden="true" /> Elegir sonidos y avisos</a>
             </aside>
           </div>
         )}
@@ -349,27 +381,21 @@ function Resuena({ user }) {
             )}
           </>
         )}
-        {page === 'configuracion' && <Preferences preferences={preferences} onChange={setPreference} />}
-        {page === 'lsp' && <SignLanguage />}
-        {page === 'transcripcion' && (
-          <section className="transcription" aria-label="Sesión de transcripción">
-            <p>Con el permiso de quienes participan, activa el micrófono para enviar fragmentos de conversación a Gemini. La transcripción se mantiene en esta pestaña hasta que la recargues o inicies otra sesión.</p>
-            <button className="main-button" onClick={toggleTranscription} disabled={running && !transcribing}>
-              {transcribing ? 'Detener transcripción' : 'Iniciar transcripción'}
-            </button>
-            {running && !transcribing && <p className="settings-description">Detén la escucha para iniciar una transcripción.</p>}
-            {transcribing && <p role="status">{status === 'requesting' ? 'Solicitando permiso del micrófono…' : 'Transcripción en curso'}</p>}
-            <p>La transcripción puede contener errores. Los números de voz se refieren a cada fragmento.</p>
-            {transcriptGap && <p role="status">Se omitieron fragmentos mientras Gemini procesaba audio anterior.</p>}
-            <div className="transcript-stream" role="log" aria-label="Fragmentos transcritos">
-              {!transcript.length && <p className="settings-description">Aún no hay texto transcrito.</p>}
-              {transcript.map(segment => <div key={segment.id} className="transcript-segment">
-                {segment.turns.map(({ speaker, text }, index) => <p key={index}>
-                  <strong>{speaker ? `Voz ${speaker}` : 'Voz sin identificar'}</strong> {text}
-                </p>)}
-              </div>)}
-            </div>
-          </section>
+        {page === 'ajustes' && (
+          <>
+            <Preferences preferences={preferences} onChange={setPreference} />
+            <section className="privacy-settings" aria-labelledby="privacy-heading">
+              <h2 id="privacy-heading">Permisos y cuenta</h2>
+              <p>El navegador te pide acceso al micrófono o a la cámara cuando decides usarlos. Puedes cambiar esos permisos desde el icono junto a la dirección de Resuena.</p>
+              <a className="back-link" href="#cuenta"><UserRound size={17} aria-hidden="true" /> Administrar tu cuenta</a>
+            </section>
+          </>
+        )}
+        {page === 'aprender' && <LearnLsp practiced={lessonPracticed} onPracticeChange={setLessonPracticed} />}
+        {page === 'practica-lsp' && <SignLanguage />}
+        {page === 'conversar' && (
+          <Conversation message={message} onMessageChange={setMessage} running={running} transcribing={transcribing}
+            status={status} onTranscribe={toggleTranscription} transcript={transcript} transcriptGap={transcriptGap} />
         )}
       </main>
 
@@ -378,9 +404,6 @@ function Resuena({ user }) {
           onDismiss={() => acknowledge(pendingAlert.id)} onMinimize={() => setMinimized(pendingAlert.id)} />
       )}
 
-      <footer className="shell footer">
-        <p><Info size={16} aria-hidden="true" /> La detección puede fallar. Mantén activas tus alertas habituales.</p>
-      </footer>
     </>
   )
 }

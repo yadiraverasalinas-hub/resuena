@@ -11,7 +11,7 @@ const stablePredictionCount = 3
 const spanishGlosses = { bien: 'Bien', cómo: 'Cómo', no: 'No', sí: 'Sí', tú: 'Tú', ver: 'Ver', yo: 'Yo' }
 
 const stages = [
-  { title: 'Cámara en vivo', description: 'Captura de video en este dispositivo.' },
+  { title: 'Cámara o video local', description: 'Elige la fuente que quieres analizar.' },
   { title: 'Detección corporal y facial', description: 'Manos, rostro, articulaciones y orientación con MediaPipe Holistic.' },
   { title: 'Reconocimiento de seña aislada', description: 'Prueba experimental con un vocabulario de siete glosas.' },
   { title: 'Texto en español', description: 'Muestra la palabra asociada a la glosa; no genera frases continuas.' },
@@ -68,6 +68,27 @@ function formatCameraLabel(device, index) {
   return device.label || `Cámara disponible ${index + 1} (nombre oculto por el navegador)`
 }
 
+function seekVideo(video, time) {
+  if (!video.seeking && Math.abs(video.currentTime - time) < 0.001 && video.readyState >= 2) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve, reject) => {
+    const finish = error => {
+      clearTimeout(timeout)
+      video.removeEventListener('seeked', onSeeked)
+      video.removeEventListener('error', onError)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onSeeked = () => finish()
+    const onError = () => finish(new Error('El navegador no pudo leer el video.'))
+    const timeout = setTimeout(() => finish(new Error('No se pudo leer un fotograma a tiempo.')), 5000)
+    video.addEventListener('seeked', onSeeked)
+    video.addEventListener('error', onError)
+    video.currentTime = time
+  })
+}
+
 export function SignLanguage() {
   const [cameraStatus, setCameraStatus] = useState('idle')
   const [detectionStatus, setDetectionStatus] = useState('idle')
@@ -76,6 +97,9 @@ export function SignLanguage() {
   const [prediction, setPrediction] = useState(null)
   const [error, setError] = useState('')
   const [stream, setStream] = useState(null)
+  const [videoFile, setVideoFile] = useState(null)
+  const [videoUrl, setVideoUrl] = useState('')
+  const [clipReady, setClipReady] = useState(false)
   const [videoDimensions, setVideoDimensions] = useState(null)
   const [cameraDevices, setCameraDevices] = useState([])
   const [selectedCameraId, setSelectedCameraId] = useState('')
@@ -89,6 +113,7 @@ export function SignLanguage() {
   const signFramesRef = useRef([])
   const candidateRef = useRef({ gloss: null, count: 0 })
   const lastPredictionAtRef = useRef(0)
+  const fileTimestampRef = useRef(0)
   const animationFrameRef = useRef(null)
   const initializationRef = useRef(0)
   const mounted = useRef(false)
@@ -129,11 +154,19 @@ export function SignLanguage() {
   }, [])
 
   useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = stream
+    const video = videoRef.current
+    if (video) video.srcObject = stream
     return () => {
-      if (videoRef.current) videoRef.current.srcObject = null
+      if (video) video.srcObject = null
     }
   }, [stream])
+
+  useEffect(() => {
+    if (!videoFile) return
+    const url = URL.createObjectURL(videoFile)
+    setVideoUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [videoFile])
 
   async function startCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -296,13 +329,14 @@ export function SignLanguage() {
         minPoseDetectionConfidence: 0.5,
         minHandLandmarksConfidence: 0.5,
       })
-      if (!mounted.current || initializationId !== initializationRef.current || !streamRef.current) {
+      if (!mounted.current || initializationId !== initializationRef.current ||
+          (!streamRef.current && !videoFile)) {
         nextLandmarker.close()
         return
       }
       landmarkerRef.current = nextLandmarker
       setDetectionStatus('active')
-      startDetectionLoop(nextLandmarker, HolisticLandmarker)
+      if (!videoFile) startDetectionLoop(nextLandmarker, HolisticLandmarker)
     } catch (detectionError) {
       if (landmarkerRef.current === nextLandmarker) landmarkerRef.current = null
       nextLandmarker?.close()
@@ -322,7 +356,28 @@ export function SignLanguage() {
       if (!response.ok) throw new Error(`El servidor respondió ${response.status}.`)
       const model = loadSignModel(await response.json())
       if (!mounted.current || requestId !== recognitionRequestRef.current ||
-          !streamRef.current || !landmarkerRef.current) return
+          (!streamRef.current && !videoFile) || !landmarkerRef.current) return
+      if (videoFile) {
+        const video = videoRef.current
+        const landmarker = landmarkerRef.current
+        const frames = []
+        const frameCount = model.preprocessing.frames
+        const duration = video.duration
+        video.pause()
+        for (let index = 0; index < frameCount; index += 1) {
+          await seekVideo(video, (index + 0.5) * duration / frameCount)
+          if (requestId !== recognitionRequestRef.current) return
+          fileTimestampRef.current = Math.max(performance.now(), fileTimestampRef.current + 1)
+          landmarker.detectForVideo(video, fileTimestampRef.current, result => {
+            frames.push(extractSignFrame(result, model.preprocessing.pose_indices))
+          })
+        }
+        const classIndex = predictSign(extractModelFeatures(frames, model.preprocessing), model)
+        const gloss = classIndex === null ? null : model.glosses[classIndex]
+        setPrediction(gloss ? { gloss, translation: spanishGlosses[gloss] ?? gloss } : null)
+        setRecognitionStatus('active')
+        return
+      }
       signModelRef.current = model
       signFramesRef.current = []
       candidateRef.current = { gloss: null, count: 0 }
@@ -370,7 +425,16 @@ export function SignLanguage() {
     setPrediction(null)
   }
 
+  function selectVideo(file) {
+    stopCamera()
+    setVideoFile(file)
+    setVideoUrl('')
+    setClipReady(false)
+    setError('')
+  }
+
   const cameraActive = cameraStatus === 'active'
+  const sourceActive = cameraActive || Boolean(videoFile)
   const requesting = cameraStatus === 'requesting'
   const detectionActive = detectionStatus === 'active'
 
@@ -379,16 +443,15 @@ export function SignLanguage() {
       <section className="lsp-camera-card" aria-labelledby="lsp-camera-title">
         <div className="lsp-section-heading">
           <div>
-            <span className="lsp-eyebrow">Prueba de cámara</span>
-            <h2 id="lsp-camera-title">Encuadra tus manos y rostro</h2>
+            <h2 id="lsp-camera-title">Prueba el reconocimiento de señas</h2>
           </div>
           <span className={`lsp-camera-state${cameraActive ? ' is-active' : ''}`} role="status">
             <span aria-hidden="true" />
-            {requesting ? 'Solicitando permiso' : cameraActive ? 'Cámara activa' : 'Cámara apagada'}
+            {videoFile ? 'Video local' : requesting ? 'Solicitando permiso' : cameraActive ? 'Cámara activa' : 'Cámara apagada'}
           </span>
         </div>
 
-        <div className="lsp-camera-picker">
+        {!videoFile && <div className="lsp-camera-picker">
           <label htmlFor="lsp-camera-select">Cámara de este dispositivo</label>
           <select id="lsp-camera-select" value={selectedCameraId}
             onChange={event => setSelectedCameraId(event.target.value)}
@@ -406,11 +469,28 @@ export function SignLanguage() {
             Actualizar cámaras
           </button>
           <p>Selecciona la cámara integrada de tu laptop. Si el navegador oculta los nombres, prueba una opción y revisa la vista previa antes de iniciar la detección.</p>
-        </div>
+        </div>}
 
-        <div className={`lsp-video-frame${cameraActive ? ' has-video' : ''}`}
-          style={cameraActive && videoDimensions ? { aspectRatio: videoDimensions.width / videoDimensions.height } : undefined}>
-          {cameraActive ? (
+        <div className={`lsp-video-frame${sourceActive ? ' has-video' : ''}${cameraActive ? ' is-mirrored' : ''}`}
+          style={sourceActive && videoDimensions ? { aspectRatio: videoDimensions.width / videoDimensions.height } : undefined}>
+          {videoFile ? (
+            <video key={videoUrl} ref={videoRef} src={videoUrl || undefined}
+              controls={recognitionStatus !== 'loading'} muted playsInline
+              aria-label="Vista previa del video seleccionado"
+              onLoadedMetadata={event => {
+                const video = event.currentTarget
+                if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) {
+                  setError('Elige un archivo con una pista de video que se pueda reproducir.')
+                  return
+                }
+                setVideoDimensions({ width: video.videoWidth, height: video.videoHeight })
+                setClipReady(true)
+              }}
+              onError={() => {
+                setClipReady(false)
+                setError('Este navegador no pudo reproducir el archivo de video.')
+              }} />
+          ) : cameraActive ? (
             <video ref={videoRef} autoPlay muted playsInline aria-label="Vista previa de la cámara frontal"
               onLoadedMetadata={event => setVideoDimensions({
                 width: event.currentTarget.videoWidth,
@@ -427,7 +507,11 @@ export function SignLanguage() {
         </div>
 
         <div className="lsp-camera-actions">
-          {!cameraActive ? (
+          {videoFile ? (
+            <button type="button" className="secondary-button" onClick={() => selectVideo(null)}>
+              Quitar video
+            </button>
+          ) : !cameraActive ? (
             <button type="button" className="main-button" onClick={startCamera}
               disabled={requesting || !selectedCameraId}>
               <Camera size={18} aria-hidden="true" />
@@ -440,14 +524,25 @@ export function SignLanguage() {
             </button>
           )}
         </div>
-        {cameraActive && !detectionActive && (
+        <div className="lsp-camera-picker">
+          <label htmlFor="lsp-video-file">Abrir video del dispositivo</label>
+          <input id="lsp-video-file" type="file" accept="video/*,.mp4,.webm,.mov" disabled={requesting}
+            onChange={event => {
+              const file = event.currentTarget.files[0]
+              if (file) selectVideo(file)
+              event.currentTarget.value = ''
+            }} />
+          <p>Para analizar un archivo, elige un clip corto con una sola seña.</p>
+        </div>
+        {(cameraActive || clipReady) && !detectionActive && (
           <button type="button" className="main-button lsp-detection-button" onClick={startDetection}
             disabled={detectionStatus === 'loading'}>
             <ScanFace size={18} aria-hidden="true" />
-            {detectionStatus === 'loading' ? 'Descargando modelo…' : detectionStatus === 'error' ? 'Reintentar detección' : 'Detectar puntos clave'}
+            {detectionStatus === 'loading' ? 'Descargando modelo…' : detectionStatus === 'error' ? 'Reintentar detección'
+              : videoFile ? 'Preparar análisis del video' : 'Detectar puntos clave'}
           </button>
         )}
-        {detectionActive && (
+        {detectionActive && cameraActive && (
           <p className="lsp-detection-status" role="status">
             Detección activa · {detectedPointCount ? `${detectedPointCount} puntos visibles` : 'buscando landmarks…'}
           </p>
@@ -458,13 +553,13 @@ export function SignLanguage() {
             <Sparkles size={18} aria-hidden="true" />
             {recognitionStatus === 'loading' ? 'Cargando modelo LSP…'
               : recognitionStatus === 'error' ? 'Reintentar reconocimiento experimental'
-                : 'Probar reconocimiento experimental'}
+                : videoFile ? 'Analizar video' : 'Probar reconocimiento experimental'}
           </button>
         )}
         {recognitionStatus === 'active' && (
           <>
             <button type="button" className="secondary-button lsp-stop-recognition" onClick={stopRecognition}>
-              Detener prueba de reconocimiento
+              {videoFile ? 'Borrar resultado' : 'Detener prueba de reconocimiento'}
             </button>
             <section className="lsp-prediction" aria-live="polite" aria-label="Resultado experimental">
               <span>Resultado experimental · glosa estimada</span>
@@ -487,10 +582,10 @@ export function SignLanguage() {
         </div>
         <ol className="lsp-stages">
           {stages.map(({ title, description }, index) => {
-            const complete = index === 0 ? cameraActive : index === 1
+            const complete = index === 0 ? sourceActive : index === 1
               ? detectionActive : index === 2 && recognitionStatus === 'active'
             const stageStatus = index === 0
-              ? cameraActive ? 'Activo' : 'Listo'
+              ? sourceActive ? 'Activo' : 'Listo'
               : index === 1
                 ? detectionActive ? 'Activo' : detectionStatus === 'loading' ? 'Cargando modelo' : 'Pendiente'
                 : index === 2

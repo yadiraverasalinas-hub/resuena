@@ -2,7 +2,7 @@
 
 ## Alcance actual
 
-La sección **Conocimiento LSP** permite activar una vista previa de la cámara frontal y, tras una acción aparte, detectar puntos clave con MediaPipe Holistic. El permiso se solicita solo tras pulsar el botón; no se captura audio, no se guarda video ni landmarks y no se envía contenido de cámara al servidor. Al salir de la sección, se liberan las pistas de cámara.
+Desde **Aprender LSP**, abre **Cámara experimental** para activar una vista previa de la cámara frontal y, tras una acción aparte, detectar puntos clave con MediaPipe Holistic. El permiso se solicita solo tras pulsar el botón. El video y los puntos detectados se procesan en el navegador. Al salir de la sección, se liberan las pistas de cámara.
 
 La primera detección descarga el modelo Holistic de aproximadamente 13 MB y los recursos WebAssembly desde Google y jsDelivr; requiere conexión a internet. Los fotogramas se procesan en el navegador, a un máximo aproximado de 10 por segundo, y el overlay muestra rostro, pose y manos. El navegador debe soportar cámara y WebGL para el delegate GPU utilizado.
 

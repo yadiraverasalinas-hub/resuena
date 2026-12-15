@@ -2,7 +2,7 @@ import catalog from '../../../shared/sound-types.json'
 import { soundIcons } from './Detection.jsx'
 
 const options = [
-  ['visual', 'Mostrar alertas en Inicio', 'Muestra la detección más reciente mientras escuchas.'],
+  ['visual', 'Mostrar alertas en Sonidos', 'Muestra la detección más reciente mientras escuchas.'],
   ['persistent', 'Mantener alertas hasta revisarlas', 'Deja pendientes las alertas normales, altas y críticas.'],
   ['fullscreen', 'Aviso a pantalla completa', 'Las alertas pendientes ocupan toda la ventana.'],
   ['vibrate', 'Vibración', 'Para alertas reales críticas o altas, en dispositivos compatibles.'],
