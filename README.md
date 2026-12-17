@@ -48,7 +48,7 @@ Si la página no abre, revisa que Vite siga en ejecución y que el puerto 5173 e
 3. Abre **Historial de sonidos**. Verifica que la alerta sigue pendiente y que aparece en el resumen. Pulsa **Entendido**.
 4. Abre **Ajustes** y prueba **Solo esenciales** o **Aviso a pantalla completa**. Si minimizas el aviso, puedes revisarlo desde la sección **Por revisar**.
 
-Para probar la transcripción, detén la escucha, abre **Conversar** y pulsa **Iniciar transcripción** con permiso de las personas presentes. Requiere backend y clave. Los números de voz corresponden a cada fragmento y pueden cambiar en el siguiente. El texto se mantiene en memoria durante la sesión de la pestaña. El navegador puede limitar la captura si se suspende la pestaña o se bloquea la pantalla.
+Para probar la transcripción, detén la escucha, abre **Conversar** y pulsa **Iniciar transcripción** con permiso de las personas presentes. Whisper Base se descarga la primera vez y transcribe en el dispositivo; no requiere backend ni clave. La captura usa procesamiento de voz del navegador y fragmentos de cinco segundos. El texto se mantiene en memoria durante la sesión de la pestaña. El navegador puede limitar la captura si se suspende la pestaña o se bloquea la pantalla.
 
 Para ejecutar la compilación con Express en un solo proceso:
 

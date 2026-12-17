@@ -1,7 +1,8 @@
 class AudioCapture extends AudioWorkletProcessor {
-  constructor() {
+  constructor({ processorOptions }) {
     super()
-    this.samples = new Float32Array(sampleRate * 3)
+    this.chunkSize = sampleRate * (processorOptions?.chunkSeconds ?? 3)
+    this.samples = new Float32Array(this.chunkSize)
     this.offset = 0
   }
 
@@ -15,7 +16,7 @@ class AudioCapture extends AudioWorkletProcessor {
 
     if (this.offset === this.samples.length) {
       this.port.postMessage(this.samples, [this.samples.buffer])
-      this.samples = new Float32Array(sampleRate * 3)
+      this.samples = new Float32Array(this.chunkSize)
       this.samples.set(channel.subarray(count))
       this.offset = channel.length - count
     }

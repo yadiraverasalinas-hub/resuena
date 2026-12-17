@@ -57,6 +57,7 @@ export function useListening({ onDetection, onTranscript, soundTypes }) {
       setStatus('requesting')
       await openMicrophone({
         signal,
+        speechRecognition: mode === 'transcription',
         onError: fail,
         async onSamples(samples, sampleRate, encode) {
           if (busy || signal.aborted) {

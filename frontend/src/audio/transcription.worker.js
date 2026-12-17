@@ -7,7 +7,7 @@ let transcriber
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'load') {
-      transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+      transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
         device: 'wasm',
         dtype: 'q8',
       })

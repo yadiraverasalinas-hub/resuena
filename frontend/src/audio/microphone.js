@@ -31,7 +31,7 @@ async function toWavBase64(samples, sampleRate) {
   return dataUrl.split(',')[1]
 }
 
-export async function openMicrophone({ signal, onSamples, onError }) {
+export async function openMicrophone({ signal, onSamples, onError, speechRecognition = false }) {
   if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioWorkletNode) {
     throw new Error('El micrófono requiere un navegador compatible y una conexión HTTPS o localhost.')
   }
@@ -56,7 +56,12 @@ export async function openMicrophone({ signal, onSamples, onError }) {
   try {
     signal.throwIfAborted()
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      audio: {
+        channelCount: 1,
+        echoCancellation: speechRecognition,
+        noiseSuppression: speechRecognition,
+        autoGainControl: speechRecognition,
+      },
     })
     signal.throwIfAborted()
 
@@ -64,7 +69,9 @@ export async function openMicrophone({ signal, onSamples, onError }) {
     await context.audioWorklet.addModule(`${import.meta.env.BASE_URL}audio-capture.js`)
     signal.throwIfAborted()
     source = context.createMediaStreamSource(stream)
-    capture = new AudioWorkletNode(context, 'audio-capture')
+    capture = new AudioWorkletNode(context, 'audio-capture', {
+      processorOptions: { chunkSeconds: speechRecognition ? 5 : 3 },
+    })
     capture.port.onmessage = ({ data }) => onSamples(data, context.sampleRate, () => toWavBase64(data, context.sampleRate))
     capture.onprocessorerror = () => onError('Se interrumpió la captura de audio.')
     stream.getAudioTracks().forEach(track => {

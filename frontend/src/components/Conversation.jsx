@@ -108,7 +108,7 @@ export function Conversation({ message, onMessageChange, running, transcribing, 
       <section className="transcription-card" aria-labelledby="transcription-heading">
         <span className="tool-icon tool-icon-transcribe"><Captions size={25} aria-hidden="true" /></span>
         <h2 id="transcription-heading" tabIndex={-1}>Leer lo que dicen</h2>
-        <p className="transcription-description">Convierte lo que dice la otra persona en texto en tu pantalla.</p>
+        <p className="transcription-description">Convierte lo que dice la otra persona en texto en tu pantalla. La primera vez se descarga un modelo de voz; puede tardar según tu conexión.</p>
         <div className="mic-summary" role="status">
           <span className={transcribing ? 'mic-indicator is-active' : 'mic-indicator'} aria-hidden="true" />
           {transcribing ? micStatus[status] : 'Micrófono apagado'}
