@@ -149,6 +149,7 @@ a { color: inherit; }
 }
 
 .mic-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 49px;
@@ -193,6 +194,59 @@ a { color: inherit; }
   font-size: .925rem;
   margin-top: 8px;
   max-width: 46ch;
+}
+
+.monitor-live-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.monitor-live-meta span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid #cad6c7;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 72%);
+  color: #405247;
+  font-size: .76rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.listen-bars {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  height: 15px;
+  padding: 3px;
+  border: 2px solid #edf3eb;
+  border-radius: 999px;
+  background: var(--pine);
+}
+
+.listen-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: #fff;
+  animation: listening-wave .8s ease-in-out infinite alternate;
+}
+
+.listen-bars i:nth-child(2) { animation-delay: -.2s; }
+.listen-bars i:nth-child(3) { animation-delay: -.45s; }
+.listen-bars i:nth-child(4) { animation-delay: -.65s; }
+
+@keyframes listening-wave {
+  from { height: 3px; }
+  to { height: 9px; }
 }
 
 .monitor-controls {
@@ -737,16 +791,31 @@ a { color: inherit; }
 
 @media (max-width: 470px) {
   .layout { padding-block: 22px 24px; }
+  .intro h1 { font-size: 2.15rem; }
+  .intro p { font-size: .95rem; }
   .account-panel { margin-bottom: 23px; padding: 20px 15px; }
   .site-nav { gap: 2px; }
   .site-nav a { flex-direction: column; gap: 3px; font-size: .75rem; }
   .account-link { min-height: 38px; padding-inline: 9px; }
+  .page-sonidos .dashboard { gap: 19px; }
+  .monitor { border-radius: 12px; }
   .monitor-state { min-height: unset; gap: 12px; padding: 18px 14px; }
   .mic-icon { width: 40px; height: 40px; }
   .mic-icon svg { width: 22px; height: 22px; }
+  .monitor-copy { font-size: .875rem; }
+  .monitor-live-meta { gap: 5px; }
+  .monitor-live-meta span { min-height: 26px; padding-inline: 7px; }
   .monitor-controls { display: grid; grid-template-columns: minmax(0, 1fr); padding: 13px 14px 14px; }
-  .mode-options label, .main-button { min-height: 46px; }
+  .mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mode-options label { width: 100%; justify-content: center; min-height: 46px; }
   .monitor .main-button { width: 100%; }
+  .alert-panel { margin-top: 21px; padding: 16px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .alert-panel h2 { font-size: 1.05rem; }
+  .current-alert { margin-top: 8px; }
+  .current-empty { min-height: 74px; }
+  .history-panel { padding: 0; border: 0; }
+  .history-panel .feature-link { margin-bottom: 14px; }
+  .history-panel h2 { margin-top: 18px; }
   .featured { grid-template-columns: auto minmax(0, 1fr); }
   .featured .priority { grid-column: 2; padding: 0; }
   .lsp-camera-card, .lsp-pipeline { padding-block: 14px; }

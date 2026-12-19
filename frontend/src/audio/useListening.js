@@ -64,6 +64,17 @@ export function useListening({ onDetection, onTranscript, soundTypes }) {
             if (mode === 'transcription' && !signal.aborted) handlers.current.onTranscript(null)
             return
           }
+          if (mode !== 'transcription') {
+            let sumSquares = 0
+            let peak = 0
+            for (let index = 0; index < samples.length; index += 1) {
+              const sample = samples[index]
+              sumSquares += sample * sample
+              peak = Math.max(peak, Math.abs(sample))
+            }
+            const rms = Math.sqrt(sumSquares / samples.length)
+            if (rms < 0.008 || peak < 0.025) return
+          }
           busy = true
           try {
             if (mode === 'transcription') {

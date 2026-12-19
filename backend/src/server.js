@@ -68,7 +68,7 @@ async function requireAudioSession(req, res, next) {
     window = { count: 0, expiresAt: now + rateWindowMs }
     audioRequests.set(uid, window)
   }
-  if (window.count >= 30) {
+  if (window.count >= 60) {
     res.set('Retry-After', String(Math.ceil((window.expiresAt - now) / 1000)))
     return sendError(res, 429, 'RATE_LIMITED', 'Enviaste demasiados fragmentos. Intenta de nuevo en unos segundos.')
   }

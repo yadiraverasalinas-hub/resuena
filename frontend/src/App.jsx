@@ -51,6 +51,12 @@ function readHistory(key) {
   return Array.isArray(stored) ? stored.map(restoreDetection).filter(Boolean).slice(0, maxHistory) : []
 }
 
+function formatElapsed(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
 function readPreferences() {
   const stored = readStored(preferenceKey)
   const preferences = { ...defaults }
@@ -102,6 +108,9 @@ function Resuena({ user }) {
   const [cloudError, setCloudError] = useState('')
   const [accountMessage, setAccountMessage] = useState('')
   const [latest, setLatest] = useState(null)
+  const [sessionStartedAt, setSessionStartedAt] = useState(null)
+  const [sessionElapsed, setSessionElapsed] = useState(0)
+  const [sessionDetectionCount, setSessionDetectionCount] = useState(0)
   const [minimized, setMinimized] = useState(null)
   const [transcript, setTranscript] = useState([])
   const [transcriptGap, setTranscriptGap] = useState(false)
@@ -138,6 +147,13 @@ function Resuena({ user }) {
     }
     focusAfterNavigation.current = false
   }, [page])
+  useEffect(() => {
+    if (!sessionStartedAt || !running) return undefined
+    const updateElapsed = () => setSessionElapsed(Math.floor((Date.now() - sessionStartedAt) / 1000))
+    updateElapsed()
+    const timer = window.setInterval(updateElapsed, 1000)
+    return () => window.clearInterval(timer)
+  }, [sessionStartedAt, running])
 
   const { status, sessionMode, error, clearError, start, stop } = useListening({
     soundTypes: preferences.categories,
@@ -154,6 +170,7 @@ function Resuena({ user }) {
       }
       lastDetection.current = detection
       setLatest(detection)
+      setSessionDetectionCount(current => current + 1)
       const pending = detection.priority !== 'info' && (preferences.attention || preferences.persistent || preferences.fullscreen)
       setHistory(current => recordDetection(current, detection, pending))
       if (user && detection.source === 'gemini') {
@@ -183,7 +200,8 @@ function Resuena({ user }) {
   const MicIcon = micOn || requesting ? Mic : MicOff
   const ActionIcon = running ? Square : Play
   const statusLabel = transcribing ? 'Micrófono reservado para transcripción'
-    : requesting ? 'Solicitando permiso' : micOn ? 'Micrófono activo' : 'Micrófono apagado'
+    : requesting ? 'Solicitando permiso' : demo && active ? 'Modo prueba activo'
+      : micOn ? 'Micrófono activo' : 'Micrófono apagado'
   const listenHeading = requesting ? 'Esperando permiso' : active ? (demo ? 'Simulación en curso' : 'Escuchando el entorno') : 'Escucha detenida'
   const listenDescription = demo
     ? 'Recibe alertas de ejemplo con el micrófono apagado.'
@@ -217,8 +235,15 @@ function Resuena({ user }) {
     }
     setLatest(null)
     lastDetection.current = null
-    if (running) stop()
-    else void start(mode)
+    if (running) {
+      stop()
+      setSessionStartedAt(null)
+    } else {
+      setSessionDetectionCount(0)
+      setSessionElapsed(0)
+      setSessionStartedAt(Date.now())
+      void start(mode)
+    }
   }
 
   function toggleTranscription() {
@@ -297,13 +322,23 @@ function Resuena({ user }) {
             <div className="primary">
             <section className={`monitor${active ? ' is-listening' : ''}`} aria-labelledby="monitor-heading">
               <div className="monitor-state">
-                <span className="mic-icon"><MicIcon size={25} strokeWidth={1.7} aria-hidden="true" /></span>
+                <span className="mic-icon">
+                  <MicIcon size={25} strokeWidth={1.7} aria-hidden="true" />
+                  {active && <span className="listen-bars" aria-hidden="true"><i /><i /><i /><i /></span>}
+                </span>
                 <div>
                   <div className="monitor-status" role="status" aria-atomic="true">
                     <div className={`mic-status${micOn ? ' is-on' : ''}`}><span aria-hidden="true" />{statusLabel}</div>
                     <h2 id="monitor-heading">{listenHeading}</h2>
                   </div>
                   <p className="monitor-copy">{listenDescription}</p>
+                  {running && (
+                    <div className="monitor-live-meta" aria-label="Resumen de la sesión activa">
+                      <span>{formatElapsed(sessionElapsed)}</span>
+                      <span>{sessionDetectionCount} {sessionDetectionCount === 1 ? 'detección' : 'detecciones'}</span>
+                      <span>{preferences.categories.length} {preferences.categories.length === 1 ? 'sonido' : 'sonidos'}</span>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="monitor-controls">

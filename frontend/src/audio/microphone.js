@@ -1,5 +1,41 @@
 async function toWavBase64(samples, sampleRate) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2)
+  let prepared = samples
+  if (sampleRate !== 16000) {
+    const frameCount = Math.max(1, Math.round(samples.length * 16000 / sampleRate))
+    const sourceBuffer = new AudioBuffer({
+      length: samples.length,
+      numberOfChannels: 1,
+      sampleRate,
+    })
+    sourceBuffer.copyToChannel(samples, 0)
+    const offline = new OfflineAudioContext(1, frameCount, 16000)
+    const source = offline.createBufferSource()
+    source.buffer = sourceBuffer
+    source.connect(offline.destination)
+    source.start()
+    const rendered = await offline.startRendering()
+    prepared = rendered.getChannelData(0)
+  }
+
+  let peak = 0
+  let mean = 0
+  for (let index = 0; index < prepared.length; index += 1) {
+    const sample = prepared[index]
+    peak = Math.max(peak, Math.abs(sample))
+    mean += sample
+  }
+  mean /= prepared.length
+
+  if (peak > 0) {
+    const normalized = new Float32Array(prepared.length)
+    const gain = peak < 0.35 ? 0.35 / peak : peak > 0.92 ? 0.92 / peak : 1
+    for (let index = 0; index < prepared.length; index += 1) {
+      normalized[index] = Math.max(-1, Math.min(1, (prepared[index] - mean) * gain))
+    }
+    prepared = normalized
+  }
+
+  const buffer = new ArrayBuffer(44 + prepared.length * 2)
   const view = new DataView(buffer)
   const bytes = new Uint8Array(buffer)
   const encoder = new TextEncoder()
@@ -10,14 +46,15 @@ async function toWavBase64(samples, sampleRate) {
   view.setUint32(16, 16, true)
   view.setUint16(20, 1, true)
   view.setUint16(22, 1, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * 2, true)
+  const outputSampleRate = 16000
+  view.setUint32(24, outputSampleRate, true)
+  view.setUint32(28, outputSampleRate * 2, true)
   view.setUint16(32, 2, true)
   view.setUint16(34, 16, true)
   bytes.set(encoder.encode('data'), 36)
-  view.setUint32(40, samples.length * 2, true)
+  view.setUint32(40, prepared.length * 2, true)
 
-  samples.forEach((sample, index) => {
+  prepared.forEach((sample, index) => {
     const clamped = Math.min(1, Math.max(-1, sample))
     view.setInt16(44 + index * 2, clamped * (clamped < 0 ? 32768 : 32767), true)
   })
@@ -70,7 +107,7 @@ export async function openMicrophone({ signal, onSamples, onError, speechRecogni
     signal.throwIfAborted()
     source = context.createMediaStreamSource(stream)
     capture = new AudioWorkletNode(context, 'audio-capture', {
-      processorOptions: { chunkSeconds: speechRecognition ? 5 : 3 },
+      processorOptions: { chunkSeconds: speechRecognition ? 5 : 2.5, hopSeconds: speechRecognition ? 5 : 1 },
     })
     capture.port.onmessage = ({ data }) => onSamples(data, context.sampleRate, () => toWavBase64(data, context.sampleRate))
     capture.onprocessorerror = () => onError('Se interrumpió la captura de audio.')

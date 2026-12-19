@@ -16,6 +16,7 @@ Micrófono → AudioWorklet → WAV → POST /api/classify → Express → Gemin
 - Express limita el tamaño del JSON, valida el WAV y aplica un tiempo máximo de 12 segundos. En clasificación, el modelo elige una categoría seleccionada o `none`. Express asigna identificador, fecha y prioridad. Valida las interpretaciones contra el catálogo de contextos y limita la estimación de duración a la longitud del fragmento.
 - Si un fragmento no contiene un sonido reconocible, la API responde con `detection: null`. Los duplicados inmediatos de una categoría se agrupan. Ante un error de captura o API se detiene la sesión y se muestra el mensaje.
 - El navegador guarda preferencias y hasta 100 detecciones en `localStorage`. Cuando corresponde, una alerta queda pendiente hasta que se pulse **Entendido**. Se priorizan primero las críticas y se conserva una pendiente por categoría y origen. El resumen cuenta las detecciones guardadas que coinciden con los filtros.
+- La escucha acústica usa fragmentos mono superpuestos de 2.5 segundos, normaliza el audio a 16 kHz y descarta tramos sin nivel suficiente antes de enviarlos a Gemini. Las instrucciones separan claramente alarmas, bocinas, impactos, timbres, voz y ambiente para reducir falsas alertas.
 - Las alertas reales críticas y altas pueden vibrar cuando la opción está habilitada y el dispositivo lo permite. La pantalla completa ocupa la ventana de Resuena. La escucha continúa al navegar dentro de la aplicación y depende de que el navegador mantenga activa la pestaña.
 
 ## API
